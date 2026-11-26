@@ -15,6 +15,9 @@ import resultsUrl from '../test/ast_demo_results_20261124.json?url';
 import { ResultsWindow } from "./results-display";
 import type { JobPayload } from "../types/results";
 
+import { useAuth } from "../auth/AuthContext";
+import type { User } from "oidc-client-ts";
+
 // Styles for this form.
 import "./ast-form.scss";
 
@@ -34,6 +37,7 @@ interface ASTFormProps {
   isCriticalConflictsOpen: boolean;
   onPreviewCriticalConflicts: () => void;
   onClearCriticalConflicts: () => void;
+  userInfo: User;
 }
 
 // Every field in the form and the type of value it holds.
@@ -91,6 +95,7 @@ const ASTForm: FC<ASTFormProps> = ({
   onPreviewMessageChange,
   onViewTantalis,
   onClearCriticalConflicts,
+  userInfo,
 }) => {
   const [selectedUploadPath, setSelectedUploadPath] = useState("");
   // Direct link to the file picker, so it can be reset.
@@ -197,7 +202,18 @@ const ASTForm: FC<ASTFormProps> = ({
 
   // Test Results Submission handler (real one commented out below)
   async function handleTestSubmission() {
+    console.log(userInfo?.profile);
+    const email = userInfo?.profile.email ?? "";
+    const givenName = userInfo?.profile.given_name ?? "";
+    const familyName = userInfo?.profile.family_name ?? "";
+
     setSubmitError("");
+
+    onInputsChange((values) => ({
+      ...values,
+      name: `${givenName ?? ""} ${familyName ?? ""}`.trim(),
+      email: email ?? "",
+    }));
 
     try {
       const payload = await loadJSON<JobPayload[]>(
