@@ -2,6 +2,7 @@
 
 import os
 import sys
+import json
 import signal
 import logging
 from rq import Worker, Queue, Connection
@@ -10,9 +11,12 @@ from redis import Redis
 
 from ast_engine.config.logging_config import setup_logging
 from ast_engine.config.settings import Settings
-from shared_models.models import JobQueueItem
-from shared_models.engine import AstEngineJob
-from worker import run_worker
+from ast_engine.storage import read_aoi_from_storage
+from shared_modules.models import JobStatus
+from shared_modules.models.engine import AstEngineJob
+from shared_modules.database import SessionLocal, get_job, update_job_status
+from ast_engine.entry.worker import run_worker
+
 settings = Settings()
 setup_logging()
 # Configure logging
@@ -44,31 +48,41 @@ def process_queue_job(job_data: dict):
     RQ entry point wrapper that unpacks dictionary data into an AstJob 
     and executes the analysis pipeline.
     """
+    job_id = job_data.get("job_id")
     publish = job_data.pop("publish", False)
-    
-    # Reconstruct the AstJob Pydantic model from dict
-    job = JobQueueItem(**job_data)
-    
-    logger.info("RQ Worker picked up job-id: %s", job.job_id)
+    logger.info("RQ Worker picked up job-id: %s", job_id)
+    # Open a DB session to retrieve the job record
+    db = SessionLocal()
+    try:
+        db_job = get_job(db, job_id)
+        if not db_job:
+            logger.error(f"Job {job_id} not found in database.")
+            return JobStatus.FAILED
 
-    # TODO: Saturate AstEngineJob from db
-    job = AstEngineJob(job.job_id,
-            registries=None, 
-            created_at= None,
-            user=None, 
-            aoi_id=None, 
-            aoi_name=None, 
-            aoi=None, 
-            aoi_options=None, 
-            status=None
-        )
+        # Update status in DB to PROCESSING
+        update_job_status(db, job_id, JobStatus.PROCESSING)
 
-    publish = False
-    # Execute your existing worker logic
-    completed_job = run_worker(job, publish=publish)
-    
-    return completed_job.status
+        # Saturate AstEngineJob from the database JSON payload
+        job_dict = json.loads(db_job.payload)
+        job = AstEngineJob(**job_dict)
 
+        # Load AOI from storage using the stored aoi_path URI
+        if job.aoi_path and not job.aoi:
+            job.aoi = read_aoi_from_storage(job.aoi_path)
+
+        # Execute your existing worker logic
+        completed_job = run_worker(job, publish=publish)
+        
+        # Update final status in DB
+        update_job_status(db, job_id, completed_job.status)
+        return completed_job.status
+
+    except Exception as e:
+        logger.exception(f"Error processing job {job_id}: {e}")
+        update_job_status(db, job_id, JobStatus.FAILED, error=str(e))
+        return JobStatus.FAILED
+    finally:
+        db.close()
 def main():
     
     queue_name = settings.job_queue

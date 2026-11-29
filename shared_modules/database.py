@@ -66,7 +66,8 @@ def get_job(db: Session, job_id: UUID | str) -> Optional[JobDBModel]:
     Called by the API (for status checks) or the Worker (to fetch input payloads).
     """
     return db.query(JobDBModel).filter(JobDBModel.job_id == str(job_id)).first()
-
+def get_jobs(db: Session) -> list[JobDBModel]:
+    return db.query(JobDBModel).all()
 def update_job_status(
     db: Session, 
     job_id: UUID | str, 

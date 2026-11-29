@@ -1,4 +1,5 @@
 #main to run the fastapi backend connection to the ast_engine
+import os
 import json
 import logging
 from multiprocessing import Queue
@@ -16,63 +17,100 @@ from ast_engine.config.settings import Settings
 from contextlib import asynccontextmanager
 from datetime import datetime
 import redis
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, Request, File, Form, HTTPException, UploadFile, status
 from pydantic import ValidationError
 from oidc.oidcAuthorize import verify_token
 
 #from .database import create_job, create_table, get_jobs
-from shared_modules.database import init_db, get_db, create_job,Session
+from shared_modules.database import init_db, get_db, create_job, get_registry, get_registries,update_job_status ,Session,JobDBModel
 from shared_modules.models.models import AOIOptions, CreateJob, JobQueueItem, JobStatus
 # models
 from shared_modules.models.engine import AstEngineJob
 from shared_modules.models.api import JobRequest, JobStatusResponse,RegistrySummary
-
+from utils import app_object_storage, publish_aoi_upfront
+from ast_engine.storage import create_results_writer, JobStorageContext
 settings = Settings()
-logger = logging.getLogger("ast_api.main")
+logger = logging.getLogger(__name__)
 QUEUE_NAME = "ast_engine.entry.queue_worker.process_queue_job"
 
-redis_client = redis.Redis(host=settings.redis_host, port=settings.redis_port, db=settings.redis_database)
+def create_redis_client()->redis.Redis:
+    logger.debug('Creating redis client from host: %s',os.getenv('REDIS_HOST','redis'))
+    redis_client = redis.Redis(
+        host=settings.redis_host,
+        port=settings.redis_port,
+        password=settings.redis_password,
+        decode_responses=True,
+    )
+    logger.debug('redis client created')
+    return redis_client
+redis_client = create_redis_client()
 # valkey_queue = rq.Queue(settings.job_queue, connection=redis_client)
 valkey_queue = rq.Queue("ast_engine.entry.redis_worker.main", connection=redis_client)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.redis = redis_client
     # create_table()
     init_db()
     yield
-
+    await app.state.redis.close()
+    logger.info('API Shutdown')
 
 app = FastAPI(lifespan=lifespan)
+
 @app.post("/jobs",response_model=JobStatusResponse)
-async def new_job(job:JobRequest, queue: rq.Queue = Depends(valkey_queue)):
+async def new_job(job:JobRequest, db: Session = Depends(get_db)):
     try:
-        # TODO: Adjust AstEngineJob to accept AOI path
-        # TODO: API to save geojson and add path to job model
+        # write the aoi geojson to storage
+        job_context = JobStorageContext(job_id=str(job.job_id),
+                                        created_date=job.created_at)
+        aoi_uri = publish_aoi_upfront(
+            writer=create_results_writer(context=job_context),
+            job_id=str(job.job_id), 
+            aoi_dict=job.aoi
+            )
         # TODO: get user from authentication when model is created
-        # TODO: is AOI name and id needed?
+        # TODO: what do aoi name and id do? these are set to autocalc if not provided?
+        # TODO: consider a default registry
+        # extract paths from registry db ensuring the registry is registered in db
+        all_registries = [registry.id for registry in get_registries(db= Session)] 
+        registry_paths = [get_registry(db=Session,id=registry.id).path for registry in job.registries if registry.id in all_registries]
+
+
         new_job = AstEngineJob(
             job_id=job.job_id,
-            registries=None,
+            registries=registry_paths,
             created_at=job.created_at,
             user= job.user,
-            aoi_id= None,
-            aoi_name =  'test_this_aoi',
-            aoi = None,
-            aoi_options=AOIOptions(),
+            aoi_name =  job.aoi_name,
+            aoi_path=aoi_uri,
+            aoi_options=job.aoi_options,
             status=JobStatus.QUEUED
-            )
-        create_job(db=get_db(),
+        )
+        create_job(
+            db=db,
             job_id=job.job_id,
             payload=new_job.model_dump_json())
+        # enqueue the job payload 
         valkey_queue.enqueue(valkey_queue, job.model_dump_json())
-
-        
+        update_job_status(db=db,job_id=job.job_id,status=JobStatus.QUEUED)
         return JobStatusResponse(job_id=job.job_id, status=JobStatus.QUEUED)
-    except Exception:
+    except Exception as e:
+        logger.exception(f"Failed to initialize job {job.job_id}: {e}")
+        # raise HTTPException(status_code=500, detail=str(e))
         return JobStatusResponse(job_id=job.job_id, status=JobStatus.FAILED)
 @app.get("/registries",response_model=list[RegistrySummary])
-def get_registries(db: Session = Depends(get_db)):
-    return get_registries
+def get_db_registries(db: Session = Depends(get_db)):
+    return get_registries(db=db)
+@app.get("/job/{job_id}",response_model=JobDBModel)
+def get_db_job(db: Session = Depends(get_db)):
+    job = get_db_job(db=Session)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return  job
+@app.get("/jobs",response_model=list[JobDBModel])
+def get_db_jobs(db: Session = Depends(get_db)):
+    return get_db_jobs(db= Session)
 
 # @app.post("/api/jobs", status_code=status.HTTP_201_CREATED)
 # async def create_job_in_queue_and_db(
