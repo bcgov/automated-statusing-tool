@@ -3,11 +3,12 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError, BotoCoreError
 import hashlib
+import json
 from io import BytesIO
 import logging
 
 from config.settings import Settings
-
+from ast_engine.storage import ResultsStorageWriter
 settings = Settings()
 logger = logging.getLogger(__name__)
 
@@ -241,4 +242,24 @@ def app_object_storage(settings=Settings())->ObjectStorage:
                          S3_KEY=settings.results_s3_key,
                          VERIFY=settings.s3_use_ssl)
 
+def publish_aoi_upfront(writer: ResultsStorageWriter, job_id: str, aoi_dict: dict) -> str:
+    """
+    Publishes just the AOI GeoJSON to object storage during the API request phase 
+    without creating a job manifest.
+    """
+    relative_key = f"jobs/{job_id}/request/area-of-interest/aoi.geojson"
     
+    # Serialize dict to JSON string or bytes
+    payload_str = json.dumps(aoi_dict, indent=2)
+    
+    # Use the writer's put_text method directly
+    uri = writer.put_text(
+        payload_str,
+        relative_key=relative_key,
+        content_type="application/geo+json",
+        metadata={
+            "job_id": job_id,
+            "artifact_name": "aoi_geojson"
+        }
+    )
+    return uri  
