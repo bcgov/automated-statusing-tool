@@ -1,18 +1,16 @@
 # ast_engine/entry/queue_worker.py
-
-import os
 import sys
 import json
 import signal
 import logging
-from rq import Worker, Queue, Connection
+from rq import Worker, Queue
 from redis import Redis
 
 
 from ast_engine.config.logging_config import setup_logging
 from ast_engine.config.settings import Settings
 from ast_engine.storage import read_aoi_from_storage
-from shared_modules.models import JobStatus
+from shared_modules.models.models import JobStatus
 from shared_modules.models.engine import AstEngineJob
 from shared_modules.database import SessionLocal, get_job, update_job_status
 from ast_engine.entry.worker import run_worker
@@ -92,6 +90,7 @@ def main():
         host=settings.redis_host,
         port=settings.redis_port,
         db=settings.redis_database,
+        password=settings.redis_password.get_secret_value(),
     )
 
     # Verify connection
@@ -102,13 +101,11 @@ def main():
         logger.error(f"Failed to connect to Valkey/Redis: {e}")
         sys.exit(1)
 
-    with Connection(redis_client):
-        # Listen to the designated queue using our custom AstEngineWorker class
-        queues = [Queue(queue_name)]
-        worker = AstEngineWorker(queues)
-        
-        logger.info(f"Starting worker listening on queue: {queue_name}")
-        worker.work(burst=False)
+    queues = [Queue(queue_name,connection=redis_client)]
+    worker = AstEngineWorker(queues,connection=redis_client)
+    
+    logger.info(f"Starting worker listening on queue: {queue_name}")
+    worker.work(burst=False)
 
 if __name__ == "__main__":
     main()

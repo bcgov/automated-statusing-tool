@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_validator, ConfigDict
 from typing import Any, Optional
 from enum import StrEnum
 from uuid import UUID, uuid4
@@ -9,6 +9,14 @@ from pathlib import Path
 class JobStatusResponse(BaseModel):
     job_id: UUID
     status: JobStatus
+
+class JobResponse(BaseModel):
+    job_id: str | UUID
+    status: JobStatus
+    payload: str
+    error: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
 
 class JobRequest(BaseModel):
     job_id: UUID = Field(default_factory=uuid4)

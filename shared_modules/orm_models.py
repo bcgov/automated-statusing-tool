@@ -1,5 +1,5 @@
 from sqlalchemy import Column, String, JSON, Enum
-from models.models import Base
+from shared_modules.base import Base
 
 class JobDBModel(Base):
     __tablename__ = "jobs"

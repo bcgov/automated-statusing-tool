@@ -7,7 +7,7 @@ import json
 from io import BytesIO
 import logging
 
-from config.settings import Settings
+from ast_api.config.settings import Settings
 from ast_engine.storage import ResultsStorageWriter
 settings = Settings()
 logger = logging.getLogger(__name__)
