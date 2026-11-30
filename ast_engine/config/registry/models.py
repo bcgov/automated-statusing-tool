@@ -110,7 +110,6 @@ class DataAdapter(StrEnum):
 <<<<<<< HEAD
     ORACLE = "ORACLE"
 =======
-    ORACLE = "oracle"
 >>>>>>> 7339071 (Settings were inccorect, some messups in models)
     DUCKDB_GEOPARQUET = "DUCKDB_GEOPARQUET"
 

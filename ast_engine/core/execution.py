@@ -56,9 +56,8 @@ NEAREST = "nearest"
 ADJACENCY = "adjacency"
 
 # Source types, from the registry data_adapter value (lower-cased).
-ORACLE = "oracle"
-FILE = "file"
-DUCKDB_GEOPARQUET = "duckdb_geoparquet"
+ORACLE = "ORACLE"
+FILE = "FILE"
 
 
 @dataclass
@@ -152,7 +151,7 @@ def _task_from_dataset(dataset: Any, source_registry: Optional[str]) -> Analysis
     return AnalysisTask(
         dataset_id=str(dataset.id),
         dataset_name=dataset.name,
-        source_type=dataset.data_adapter,
+        source_type=str(dataset.data_adapter),
         datasource=dataset.datasource,
         operator=op.type,
         geom_type=(str(dataset.geometry_type).lower() or None) if dataset.geometry_type else None,
