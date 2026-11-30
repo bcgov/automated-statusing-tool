@@ -17,9 +17,7 @@ COPY pyproject.toml uv.lock /app/
 RUN uv sync --frozen --no-install-project --no-dev
 
 # Copy the rest of the application code
-COPY ./ast_engine /app
-# The shared job models, imported by the worker
-COPY ./shared_models /app/shared_models
+COPY . /app/
 
 # RUN uv tool install uvicorn
 RUN uv sync --frozen --no-dev
@@ -32,4 +30,4 @@ RUN chgrp -R 0 /app /tmp/uv-cache && \
 ENV PATH="/app/.venv/bin:$PATH"
 
 # Expose port and run application
-CMD ["uv", "run", "python", "-m" , "ast_engine.entry.redis_worker"]
+CMD ["uv", "run", "python", "-m" , "ast_engine.entry.queue_worker"]
