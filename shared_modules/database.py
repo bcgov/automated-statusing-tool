@@ -1,13 +1,14 @@
 # /shared_modules/database.py
 # database for job retentiion
-import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
-from uuid import UUID
+from uuid import UUID, uuid4
 from typing import Optional, Dict, Any
 from ast_api.config.settings import Settings
-from orm_models import JobDBModel, JobStatus,RegistryDBModel
-from models.api import DataStatus,Registry,RegistrySummary
+from shared_modules.orm_models import JobDBModel, RegistryDBModel
+from shared_modules.base import Base
+from shared_modules.models.api import DataStatus,Registry,RegistrySummary,JobStatus
+from pathlib import Path
 
 settings = Settings()
 # Determine database URL from environment variable, defaulting to a local SQLite file
@@ -23,15 +24,26 @@ else:
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-# 4. Create a Base class for your ORM models to inherit from
-Base = declarative_base()
 def init_db():
     """
     Import your ORM models here so Base knows about them, 
     then create all tables if they don't exist.
     """
-    from shared_modules.orm_models import JobDBModel,RegistryDBModel
+    from shared_modules.orm_models import JobDBModel, RegistryDBModel
     Base.metadata.create_all(bind=engine)
+    default_reg = Path(settings.default_registry)
+    if default_reg.exists():
+        with SessionLocal() as session:
+            existing = session.query(RegistryDBModel).filter(RegistryDBModel.path == str(default_reg)).first()
+            if not existing:
+                registry_name = "Default Registry"
+                default = RegistryDBModel(
+                    id=str(uuid4()),
+                    name=registry_name,
+                    path=str(default_reg)
+                    ) 
+                session.add(default)
+                session.commit()
 
 def get_db():
     """

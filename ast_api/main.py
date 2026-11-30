@@ -19,33 +19,33 @@ from datetime import datetime
 import redis
 from fastapi import Depends, FastAPI, Request, File, Form, HTTPException, UploadFile, status
 from pydantic import ValidationError
-from oidc.oidcAuthorize import verify_token
+# from oidc.oidcAuthorize import verify_token
 
 #from .database import create_job, create_table, get_jobs
 from shared_modules.database import init_db, get_db, create_job, get_registry, get_registries,update_job_status ,Session,JobDBModel
 from shared_modules.models.models import AOIOptions, CreateJob, JobQueueItem, JobStatus
 # models
 from shared_modules.models.engine import AstEngineJob
-from shared_modules.models.api import JobRequest, JobStatusResponse,RegistrySummary
-from utils import app_object_storage, publish_aoi_upfront
+from shared_modules.models.api import JobRequest, JobStatusResponse,RegistrySummary,JobResponse
+from ast_api.utils import app_object_storage, publish_aoi_upfront
 from ast_engine.storage import create_results_writer, JobStorageContext
 settings = Settings()
 logger = logging.getLogger(__name__)
-QUEUE_NAME = "ast_engine.entry.queue_worker.process_queue_job"
+QUEUE_PROCESSOR_NAME = "ast_engine.entry.queue_worker.process_queue_job"
 
 def create_redis_client()->redis.Redis:
     logger.debug('Creating redis client from host: %s',os.getenv('REDIS_HOST','redis'))
     redis_client = redis.Redis(
         host=settings.redis_host,
         port=settings.redis_port,
-        password=settings.redis_password,
+        password=settings.redis_password.get_secret_value(),
         decode_responses=True,
     )
     logger.debug('redis client created')
     return redis_client
 redis_client = create_redis_client()
-# valkey_queue = rq.Queue(settings.job_queue, connection=redis_client)
-valkey_queue = rq.Queue("ast_engine.entry.redis_worker.main", connection=redis_client)
+valkey_queue = rq.Queue(settings.job_queue, connection=redis_client)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -58,7 +58,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
-@app.post("/jobs",response_model=JobStatusResponse)
+@app.post("/jobs",response_model=JobStatusResponse) # TODO: Should this be upgraded to JobResponse?
 async def new_job(job:JobRequest, db: Session = Depends(get_db)):
     try:
         # write the aoi geojson to storage
@@ -73,8 +73,8 @@ async def new_job(job:JobRequest, db: Session = Depends(get_db)):
         # TODO: what do aoi name and id do? these are set to autocalc if not provided?
         # TODO: consider a default registry
         # extract paths from registry db ensuring the registry is registered in db
-        all_registries = [registry.id for registry in get_registries(db= Session)] 
-        registry_paths = [get_registry(db=Session,id=registry.id).path for registry in job.registries if registry.id in all_registries]
+        all_registries = [registry.id for registry in get_registries(db=db)] 
+        registry_paths = [get_registry(db=db,id=registry.id).path for registry in job.registries if registry.id in all_registries]
 
 
         new_job = AstEngineJob(
@@ -92,7 +92,7 @@ async def new_job(job:JobRequest, db: Session = Depends(get_db)):
             job_id=job.job_id,
             payload=new_job.model_dump_json())
         # enqueue the job payload 
-        valkey_queue.enqueue(valkey_queue, job.model_dump_json())
+        valkey_queue.enqueue(QUEUE_PROCESSOR_NAME, job.model_dump_json())
         update_job_status(db=db,job_id=job.job_id,status=JobStatus.QUEUED)
         return JobStatusResponse(job_id=job.job_id, status=JobStatus.QUEUED)
     except Exception as e:
@@ -102,15 +102,15 @@ async def new_job(job:JobRequest, db: Session = Depends(get_db)):
 @app.get("/registries",response_model=list[RegistrySummary])
 def get_db_registries(db: Session = Depends(get_db)):
     return get_registries(db=db)
-@app.get("/job/{job_id}",response_model=JobDBModel)
+@app.get("/job/{job_id}",response_model=JobResponse)
 def get_db_job(db: Session = Depends(get_db)):
-    job = get_db_job(db=Session)
+    job = get_db_job(db=db)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     return  job
-@app.get("/jobs",response_model=list[JobDBModel])
+@app.get("/jobs",response_model=list[JobResponse])
 def get_db_jobs(db: Session = Depends(get_db)):
-    return get_db_jobs(db= Session)
+    return get_db_jobs(db=db)
 
 # @app.post("/api/jobs", status_code=status.HTTP_201_CREATED)
 # async def create_job_in_queue_and_db(
