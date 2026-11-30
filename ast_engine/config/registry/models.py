@@ -107,7 +107,11 @@ class BaseDataset(BaseModel):
 
 class DataAdapter(StrEnum):
     FILE = "FILE"
+<<<<<<< HEAD
     ORACLE = "ORACLE"
+=======
+    ORACLE = "oracle"
+>>>>>>> 7339071 (Settings were inccorect, some messups in models)
     DUCKDB_GEOPARQUET = "DUCKDB_GEOPARQUET"
 
 class RegistryDataset(BaseDataset):
@@ -147,5 +151,4 @@ class Registry(BaseModel):
     # Datasets that are NOT in the list above, and why. Empty on a clean build.
     # Defaults to empty so registries built before this existed still load.
     skipped: List[SkippedDataset] = []
-
 

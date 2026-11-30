@@ -236,11 +236,31 @@ def test_upload_source_persists_aoi(client, temp_db, fake_queue):
         ).fetchone()[0]
 
     stored_job = json.loads(stored_body)
+    assert response.json()["job"]["source"] == 2
+    assert stored_job["source"] == 2
     feature = stored_job["aoi"]["features"][0]
     assert feature["properties"]["label"] == "test area"
     assert feature["geometry"]["type"] == "Point"
     assert feature["geometry"]["coordinates"] == [-123.1, 49.2]
     assert len(fake_queue.enqueued) == 1
+
+
+def test_tantalis_source_is_stored_as_integer(
+    client,
+    temp_db,
+    sample_job_payload,
+):
+    response = client.post("/api/jobs", data=sample_job_payload)
+
+    assert response.status_code == 201
+    assert response.json()["job"]["source"] == 1
+
+    with sqlite3.connect(temp_db) as connection:
+        stored_body = connection.execute(
+            "SELECT body FROM jobs"
+        ).fetchone()[0]
+
+    assert json.loads(stored_body)["source"] == 1
 
 
 def test_invalid_spatial_upload_does_not_create_or_enqueue_job(

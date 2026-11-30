@@ -20,6 +20,7 @@ from ast_engine.storage.publisher import ResultsPublisher
 from ast_engine.storage import create_results_writer, JobStorageContext
 from ast_engine.storage.models import OperatorArtifact
 from ast_engine.config.settings import Settings
+from ast_engine.config.registry.models import DataAdapter
 
 logger = logging.getLogger(__name__)
 settings = Settings()
@@ -33,7 +34,7 @@ class JobStatus(StrEnum):
 
 #Payload structure TODO: ensure aoi crs is same as api and frontend
 class AstJob(BaseModel):
-    job_id: int
+    job_id: UUID
     registries: Iterable[tuple[str, Any]]
     created_at: Optional[str] = None
     user: str
@@ -98,11 +99,12 @@ def run_worker(job: AstJob, publish: bool = False):
         
     job.status = JobStatus.PROCESSING
     conn = None
+    conn = None
     
     try:
         # Form the AOI
-        # TODO: Is from features what we want to use here?Coordinate with API
         gdf = gpd.GeoDataFrame.from_features(job.aoi["features"])
+        
 
         logging.info("Setting AOI area of interest to EPSG:4326")
         gdf.crs ="EPSG:4326"
@@ -125,13 +127,22 @@ def run_worker(job: AstJob, publish: bool = False):
 
         tasks = build_tasks(job.registries)
 
-        # Create database connection: after the AOI, so a rejected AOI never opens one,
-        # and only when a dataset reads from BCGW.
         if any(task.source_type == DataAdapter.ORACLE for task in tasks):
+            if (
+                settings.oracle_user is None
+                or settings.oracle_password is None
+                or settings.oracle_host is None
+                or settings.oracle_database is None
+            ):
+                raise RuntimeError("Oracle connection settings are incomplete")
+
+            
             conn = OracleConnection(username=settings.oracle_user,
                                     password=settings.oracle_password.get_secret_value(),
                                     hostname=f'{settings.oracle_host}:{settings.oracle_port}/{settings.oracle_database}'
                                     )
+        
+        
         tracker = DiagnosticTracker()
         # engage engine
         ast_results = run_analysis(
@@ -142,11 +153,15 @@ def run_worker(job: AstJob, publish: bool = False):
             tracker=tracker,
             settings=None
         )
-        # TODO: what to do with tracker info?
+
+        output_path = Path("ast/results") / f"{job.job_id}.json"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(ast_results.model_dump_json(indent=2), encoding="utf-8")
 
         # option pubilsh results
         if publish is True:
-            publish_results(job=job, ast_results=ast_results)
+            pass
+            #publish_results(job=job, ast_results=ast_results)
         job.status = JobStatus.COMPLETED
 
     except AOIError as e:
@@ -155,6 +170,8 @@ def run_worker(job: AstJob, publish: bool = False):
         logger.warning("Job %s failed, AOI rejected: %s", job.job_id, e)
         job.status = JobStatus.FAILED
         job.error = str(e)
+        return job
+
     except Exception as e:
         logger.exception(f"Job with run_worker {job.job_id} failed catastrophically.")
         job.status = JobStatus.FAILED
@@ -164,3 +181,9 @@ def run_worker(job: AstJob, publish: bool = False):
             conn.close()
 
     return job
+
+        # TODO: Handel errors in execution and publication
+
+    finally: 
+        if conn is not None: 
+            conn.close()

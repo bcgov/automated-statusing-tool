@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 import sqlite3 
-from ast_engine.config.settings import Settings
+from ast_api.config.settings import Settings
 
 import geopandas as gpd
 
@@ -28,7 +28,10 @@ def process_job(queue_item: str):
         print(call)
         
         body = json.loads(call[0]) 
-        source = body["source"]
+        raw_source = body["source"]
+        if isinstance(raw_source, bool) or raw_source not in (1, 2, "1", "2"):
+            raise ValueError(f"Unsupported job source: {raw_source!r}")
+        source = int(raw_source)
 
         if source == 1: 
             # source is Tantalis
@@ -36,7 +39,7 @@ def process_job(queue_item: str):
 
         if source == 2: 
             # source is File Upload
-            aoi_geojson = json.loads(body["aoi"])
+            aoi_geojson = body["aoi"]
             # The sample jobs contain a GeoJSON Feature; the engine expects
             # a FeatureCollection with a "features" list. 
             if aoi_geojson.get("type") == "Feature":
@@ -52,9 +55,9 @@ def process_job(queue_item: str):
                 job_id=body["job_id"],
                 registries=[("demo", registry)],
                 created_at=datetime.now(UTC).isoformat(),
-                user=body["user"],
-                aoi_id=body["aoi_id"],
-                aoi_name=body["aoi_name"],
+                user=body["name"],
+                aoi_id= "aoi" + body["job_id"],
+                aoi_name="aoi" + body["job_id"],
                 aoi=json.loads(aoi_gdf.to_json()),
                 status=JobStatus.QUEUED,
             )
@@ -63,4 +66,3 @@ def process_job(queue_item: str):
             if completed_job is None:
                 raise RuntimeError(f"Engine failed for AOI {body['job_id']}")
 
-e

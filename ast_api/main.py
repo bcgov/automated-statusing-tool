@@ -3,7 +3,6 @@ import json
 import logging
 from multiprocessing import Queue
 from pathlib import Path
-from typing import Literal 
 import geopandas as gpd
 import pandas as pd 
 from uuid import uuid4
@@ -11,7 +10,7 @@ from uuid import uuid4
 import redis
 import rq
 
-from ast_engine.config.settings import Settings
+from ast_api.config.settings import Settings
 
 from contextlib import asynccontextmanager
 
@@ -43,7 +42,7 @@ async def create_job_in_queue_and_db(
     name: str = Form(...),
     email: str = Form(...),
     region: str = Form(...),
-    source: Literal["1", "2"] = Form(...),
+    source: int = Form(..., ge=1, le=2),
     crown_file_number: str | None = Form(None),
     disposition_number: str | None = Form(None),
     parcel_number: str | None = Form(None),
@@ -60,13 +59,13 @@ async def create_job_in_queue_and_db(
     uni_job_id = str(uuid4())  # Generate a unique job ID
     
     #Tantalis File 
-    if source == "1" and not all((crown_file_number, disposition_number, parcel_number)):
+    if source == 1 and not all((crown_file_number, disposition_number, parcel_number)):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="TANTALIS source requires file, disposition, and parcel identifiers",
         )
 
-    if source == "1" and all ((crown_file_number, disposition_number, parcel_number)):
+    if source == 1 and all ((crown_file_number, disposition_number, parcel_number)):
         aoi = {
             "crown_file_number": crown_file_number,
             "disposition_number": disposition_number,
@@ -96,7 +95,7 @@ async def create_job_in_queue_and_db(
 
 
     #File Upload 
-    if source == "2" and upload_file is None:
+    if source == 2 and upload_file is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Upload source requires an uploaded spatial file",
@@ -122,6 +121,12 @@ async def create_job_in_queue_and_db(
         
         try:
             aoi_gdf = gpd.read_file(upload_file.file)
+
+            if aoi_gdf.crs is None:
+                raise HTTPException(status_code=422, detail="Uploaded spatial file must define a CRS")
+
+            aoi_gdf = aoi_gdf.to_crs("EPSG:4326")
+
         except (ValueError, RuntimeError) as error:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

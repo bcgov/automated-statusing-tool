@@ -14,7 +14,7 @@ names when it creates a `FormData` request:
 | `name` | `name` |
 | `email` | `email` |
 | `region` | `region` |
-| source radio selection | `source` (`"1"` for TANTALIS, `"2"` for Upload) |
+| source radio selection | `source` (`1` for TANTALIS, `2` for Upload; sent as multipart text and parsed as an integer) |
 | `fileNumber` | `crown_file_number` |
 | `dispositionId` | `disposition_number` |
 | `parcelId` | `parcel_number` |
@@ -45,8 +45,8 @@ boundary because a browser file is not a JSON value.
 The `/api/jobs` route in `ast_api/main.py`:
 
 1. Receives the multipart fields and optional upload.
-2. Requires the three TANTALIS identifiers when `source` is `"1"`, or a file
-   when `source` is `"2"`.
+2. Parses `source` as integer `1` (TANTALIS) or `2` (Upload), then requires
+   the three TANTALIS identifiers or an uploaded file, respectively.
 3. Creates a `CreateJob` from the form fields, inserts that job into SQLite,
    and adds a summary item to Redis.
 

@@ -79,7 +79,7 @@ class CreateJob(BaseModel):
     name: str
     email: str
     region: Regions | str
-    source: Literal["1", "2"]
+    source: Literal[1, 2]
     crown_file_number: str | None = None
     disposition_number: str | None = None
     parcel_number: str | None = None
