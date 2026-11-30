@@ -20,6 +20,7 @@ dependencies = [
     "boto3>=1.43.36",
     "redis>=8.1.0",
     "fastapi[standard]>=0.156.2",
+    "rq>=3.0.0",
     "duckdb==1.5.5",
 ]
 
@@ -29,7 +30,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["ast_engine*"]
+include = ["ast_engine*", "shared_models*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
