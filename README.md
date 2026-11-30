@@ -27,7 +27,6 @@ flowchart LR
   API --> Q
   Q --> Engine
   Engine --> S3
-  Engine --> API
   PVC --> Engine
   Auth -. token .-> UI
 ```
