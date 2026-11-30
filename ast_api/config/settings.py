@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     # App environment
     environment: Literal["development", "test", "production"] = "development"
     main_directory: str = "ast-app"
-    database_url: str = "sqlite:////app-data/ast_jobs.db" # defaults to sqlite db in /appdata/ast-jobs.db
+    database_url: str = "sqlite:////data/ast_jobs.db" # defaults to sqlite db in /appdata/ast-jobs.db
 
     # Logging
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
@@ -60,6 +60,7 @@ class Settings(BaseSettings):
 
     # api settings
     api_port: int = 8000
+    default_registry: str = "ast_engine/config/registry/tab1/tab1.yaml"
     
     model_config = SettingsConfigDict(
         env_file=".env",
