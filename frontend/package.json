@@ -25,6 +25,6 @@
     "oxlint": "^1.79.0",
     "sass-embedded": "^1.104.0",
     "typescript": "^7.0.2",
-    "vite": "^8.2.2"
+    "vite": "^8.4.0"
   }
 }
