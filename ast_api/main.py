@@ -73,7 +73,7 @@ async def new_job(job:JobRequest, db: Session = Depends(get_db)):
         # TODO: what do aoi name and id do? these are set to autocalc if not provided?
         # TODO: consider a default registry
         # extract paths from registry db ensuring the registry is registered in db
-        all_registries = [registry.id for registry in get_registries(db=db)] 
+        all_registries = [registry.id for registry in get_registries(db=db)]
         registry_paths = [get_registry(db=db,id=registry.id).path for registry in job.registries if registry.id in all_registries]
 
 

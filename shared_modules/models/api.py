@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, model_validator, ConfigDict
-from typing import Any, Optional
+from typing import Any
 from enum import StrEnum
 from uuid import UUID, uuid4
 from datetime import datetime, UTC
@@ -14,18 +14,18 @@ class JobResponse(BaseModel):
     job_id: str | UUID
     status: JobStatus
     payload: str
-    error: Optional[str] = None
+    error: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 class JobRequest(BaseModel):
     job_id: UUID = Field(default_factory=uuid4)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    registies: list[str, Any]
+    registries: list[str] | None = None
     aoi: dict[str, Any]
-    aoi_name: Optional[str]
-    aoi_id: Optional[str]
-    aoi_options: AOIOptions = AOIOptions()
+    aoi_name: str | None = None
+    aoi_id: str | None = None
+    aoi_options: AOIOptions = Field(default_factory=AOIOptions)
 
     @model_validator(mode="after")
     def set_defaults(self) -> "JobRequest":
