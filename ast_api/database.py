@@ -18,7 +18,7 @@ def create_table():
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS jobs (
-            job_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id TEXT PRIMARY KEY,
             body TEXT NOT NULL, 
             status TEXT NOT NULL
                 CHECK (status IN ('Queued', 'Processing', 'Publishing', 'Completed', 'Failed'))
@@ -29,10 +29,11 @@ def create_table():
     connection.close()
 
 
-def create_job(job: CreateJob) -> CreateJob:
+def create_job(job: CreateJob) -> str:
     data = job.model_dump(mode="json")
 
     row = {
+        "job_id": data["job_id"],
         "body": json.dumps(data),
         "status": (job.status or JobStatus.QUEUED).value,
     }
@@ -41,15 +42,15 @@ def create_job(job: CreateJob) -> CreateJob:
     cursor = conn.cursor()
     cursor.execute(
         """
-        INSERT INTO jobs (body, status)
-        VALUES (:body, :status)
+        INSERT INTO jobs (job_id, body, status)
+        VALUES (:job_id, :body, :status)
         """,
         row,
     )
     conn.commit()
     job_id = int(cursor.lastrowid)
     conn.close()
-    return job_id
+    return job.job_id
 
 
 def get_jobs():

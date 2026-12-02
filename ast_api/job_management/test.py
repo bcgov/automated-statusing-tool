@@ -3,46 +3,64 @@ import os
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
+import sqlite3 
+from ast_engine.config.settings import Settings
 
 import geopandas as gpd
 
 from ast_engine.config.registry import utils
 from ast_engine.entry.worker import AstJob, JobStatus, run_worker
 
+settings = Settings()
 
-def process_job(payload: dict) -> dict:
+
+
+def process_job(queue_item: str):
     # Temporary: use one registry configured for all jobs.
-    registry = utils.load_yaml(Path(os.environ["SAMPLE_REGISTRY"]))
+    # Hard coded right now -> ! 
+    registry = utils.load_yaml(Path(str(settings.registry)))
 
-    # The sample jobs contain a GeoJSON Feature; the engine expects
-    # a FeatureCollection with a "features" list.
-    aoi_geojson = payload["aoi"]
-    if aoi_geojson.get("type") == "Feature":
-        aoi_geojson = {
-            "type": "FeatureCollection",
-            "features": [aoi_geojson],
-        }
+    with sqlite3.connect("ast_api/jobs.db") as conn:
+        call = conn.execute(
+            "SELECT body FROM jobs WHERE job_id = ?", (str(queue_item),)
+        ).fetchone()
 
-    aoi_gdf = gpd.GeoDataFrame.from_features(aoi_geojson["features"])
-    aoi_gdf = aoi_gdf.set_crs("EPSG:4326", allow_override=True)
+        print(call)
+        
+        body = json.loads(call[0]) 
+        source = body["source"]
 
-    engine_job = AstJob(
-        job_id=payload["job_id"],
-        registries=[("demo", registry)],
-        created_at=datetime.now(UTC).isoformat(),
-        user=payload["user"],
-        aoi_id=payload["aoi_id"],
-        aoi_name=payload["aoi_name"],
-        aoi=json.loads(aoi_gdf.to_json()),
-        status=JobStatus.QUEUED,
-    )
+        if source == 1: 
+            # source is Tantalis
+            pass 
 
-    completed_job = run_worker(engine_job, publish=False)
-    if completed_job is None:
-        raise RuntimeError(f"Engine failed for AOI {payload['aoi_id']}")
+        if source == 2: 
+            # source is File Upload
+            aoi_geojson = json.loads(body["aoi"])
+            # The sample jobs contain a GeoJSON Feature; the engine expects
+            # a FeatureCollection with a "features" list. 
+            if aoi_geojson.get("type") == "Feature":
+                aoi_geojson = {
+                    "type": "FeatureCollection",
+                    "features": [aoi_geojson],
+                }
 
-    return {
-        "job_id": str(completed_job.job_id),
-        "aoi_id": completed_job.aoi_id,
-        "status": str(completed_job.status),
-    }
+            aoi_gdf = gpd.GeoDataFrame.from_features(aoi_geojson["features"])
+            aoi_gdf = aoi_gdf.set_crs("EPSG:4326", allow_override=True)
+
+            engine_job = AstJob(
+                job_id=body["job_id"],
+                registries=[("demo", registry)],
+                created_at=datetime.now(UTC).isoformat(),
+                user=body["user"],
+                aoi_id=body["aoi_id"],
+                aoi_name=body["aoi_name"],
+                aoi=json.loads(aoi_gdf.to_json()),
+                status=JobStatus.QUEUED,
+            )
+
+            completed_job = run_worker(engine_job, publish=False)
+            if completed_job is None:
+                raise RuntimeError(f"Engine failed for AOI {body['job_id']}")
+
+e

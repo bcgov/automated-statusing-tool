@@ -29,6 +29,7 @@ logger = logging.getLogger("ast_api.main")
 redis_client = redis.Redis(host="localhost", port=6379, decode_responses=True)
 valkey_queue = rq.Queue(settings.job_queue, connection=redis_client)
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_table()
@@ -56,7 +57,7 @@ async def create_job_in_queue_and_db(
     queue: rq.Queue = Depends(lambda: valkey_queue),
 ):
     
-    job_id = str(uuid4())  # Generate a unique job ID
+    uni_job_id = str(uuid4())  # Generate a unique job ID
     
     #Tantalis File 
     if source == "1" and not all((crown_file_number, disposition_number, parcel_number)):
@@ -72,7 +73,7 @@ async def create_job_in_queue_and_db(
             "parcel_number": parcel_number,
         }
         job = CreateJob(
-            job_id=job_id,
+            job_id=uni_job_id,
             name=name,
             email=email,
             region=region,
@@ -89,7 +90,7 @@ async def create_job_in_queue_and_db(
         create_job(job)
 
         queue_item = JobQueueItem(
-            job_id=job_id,
+            job_id=uni_job_id,
     
         )
 
@@ -141,7 +142,7 @@ async def create_job_in_queue_and_db(
      
 
         job = CreateJob(
-            job_id=job_id,
+            job_id=uni_job_id,
             name=name,
             email=email,
             region=region,
@@ -158,10 +159,13 @@ async def create_job_in_queue_and_db(
         create_job(job)
 
         queue_item = JobQueueItem(
-            job_id=job_id
+            job_id=uni_job_id
         )
         
-    valkey_queue.enqueue("jobs_queue", json.dumps(queue_item.model_dump(mode="json")))
+    queue.enqueue(
+        "ast_api.job_management.test.process_job",
+        queue_item.job_id,
+    )
 
     return {
         "job": job.model_dump(mode="json"),
