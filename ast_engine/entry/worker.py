@@ -43,6 +43,7 @@ class AstJob(BaseModel):
     aoi: dict[str, Any] #gdf.to_json()
     aoi_options: AOIOptions = Field(default_factory=AOIOptions)
     status: Optional [JobStatus]
+    error: Optional[str] = None
     
 # def publish_results(job: AstJob, ast_results: AstResults):
 #     # Publishes AstResults to local disk storage or S3
