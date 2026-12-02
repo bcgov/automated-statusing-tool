@@ -107,10 +107,7 @@ class BaseDataset(BaseModel):
 
 class DataAdapter(StrEnum):
     FILE = "FILE"
-<<<<<<< HEAD
     ORACLE = "ORACLE"
-=======
->>>>>>> 7339071 (Settings were inccorect, some messups in models)
     DUCKDB_GEOPARQUET = "DUCKDB_GEOPARQUET"
 
 class RegistryDataset(BaseDataset):
