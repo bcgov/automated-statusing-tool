@@ -256,5 +256,5 @@ __marimo__/
 # Resulty things ??
 *.xsl
 *.xslx 
-*.json
+results/*.json
 
