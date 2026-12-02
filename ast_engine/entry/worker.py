@@ -20,6 +20,7 @@ from ast_engine.storage.publisher import ResultsPublisher
 from ast_engine.storage import create_results_writer, JobStorageContext
 from ast_engine.storage.models import OperatorArtifact
 from ast_engine.config.settings import Settings
+from ast_engine.config.registry.models import DataAdapter
 
 logger = logging.getLogger(__name__)
 settings = Settings()
@@ -42,52 +43,51 @@ class AstJob(BaseModel):
     aoi: dict[str, Any] #gdf.to_json()
     aoi_options: AOIOptions = Field(default_factory=AOIOptions)
     status: Optional [JobStatus]
-    error: Optional[str] = None  # why the job failed, when it did
-
+    error: Optional[str] = None
     
-def publish_results(job: AstJob, ast_results: AstResults):
-    # Publishes AstResults to local disk storage or S3
+# def publish_results(job: AstJob, ast_results: AstResults):
+#     # Publishes AstResults to local disk storage or S3
 
-    logging.debug("Publish [job-id: %s]: Started",job.job_id)
-    job.status = JobStatus.PUBLISHING
+#     logging.debug("Publish [job-id: %s]: Started",job.job_id)
+#     job.status = JobStatus.PUBLISHING
 
-    # hey -- AstResults is a Pydantic model, so we can serialize it to JSON directly
-    output_dir = Path(settings.temp_dir) / str(job.job_id)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    raw_results_file = output_dir / "raw_results.json"
-    raw_results_file.write_text(ast_results.model_dump_json())
+#     # hey -- AstResults is a Pydantic model, so we can serialize it to JSON directly
+#     output_dir = Path(settings.temp_dir) / str(job.job_id)
+#     output_dir.mkdir(parents=True, exist_ok=True)
+#     raw_results_file = output_dir / "raw_results.json"
+#     raw_results_file.write_text(ast_results.model_dump_json())
 
-    # catalog the operator artifacts
-    operator_outputs = []
-    for dataset_group in ast_results.results:
-        for part in dataset_group.parts:
-            result = part.result
-            if result.spatial_link:
-                operator_output = OperatorArtifact(registry=result.registry,operator=result.operator_type.value,dataset_name=dataset_group.dataset_name,path=result.spatial_link,part_id=part.aoi_part_id)
-                operator_outputs.append(operator_output)
+#     # catalog the operator artifacts
+#     operator_outputs = []
+#     for dataset_group in ast_results.results:
+#         for part in dataset_group.parts:
+#             result = part.result
+#             if result.spatial_link:
+#                 operator_output = OperatorArtifact(registry=result.registry,operator=result.operator_type.value,dataset_name=dataset_group.dataset_name,path=result.spatial_link,part_id=part.aoi_part_id)
+#                 operator_outputs.append(operator_output)
     
-    completed_at = datetime.now(UTC).isoformat()
+#     completed_at = datetime.now(UTC).isoformat()
 
-    # Publisher will upload all items in the manifest paths
-    storage_context = JobStorageContext(job_id=job.job_id,created_date=job.created_at)
-    writer = create_results_writer(context=storage_context)
-    publisher = ResultsPublisher(writer=writer)
-    artifacts = publisher.publish_job_results(
-        job_id=job.job_id,
-        user=job.user,
-        created_at=job.created_at,
-        completed_at=completed_at,
-        execution_time=ast_results.execution_time,
-        status="success",
-        engine_version="1.0.0", # TODO: draw from config
-        raw_results_json=raw_results_file,
-        operator_outputs=operator_outputs
-        # Include other optional paths as they become available:
-        # extracted_gpkg=..., 
-        # aoi_geojson=...,
-    )
-    logging.debug("Publish [job-id: %s]: Completed", job.job_id)
-    return {"job":job, "artifacts": artifacts}
+#     # Publisher will upload all items in the manifest paths
+#     storage_context = JobStorageContext(job_id=job.job_id,created_date=job.created_at)
+#     writer = create_results_writer(context=storage_context)
+#     publisher = ResultsPublisher(writer=writer)
+#     artifacts = publisher.publish_job_results(
+#         job_id=job.job_id,
+#         user=job.user,
+#         created_at=job.created_at,
+#         completed_at=completed_at,
+#         execution_time=ast_results.execution_time,
+#         status="success",
+#         engine_version="1.0.0", # TODO: draw from config
+#         raw_results_json=raw_results_file,
+#         operator_outputs=operator_outputs
+#         # Include other optional paths as they become available:
+#         # extracted_gpkg=..., 
+#         # aoi_geojson=...,
+#     )
+#     logging.debug("Publish [job-id: %s]: Completed", job.job_id)
+#     return {"job":job, "artifacts": artifacts}
 
 def run_worker(job: AstJob, publish: bool = False):
     # executes ast_engine and optionally publishes using storage settings in ast_engine.config.settings
@@ -100,11 +100,12 @@ def run_worker(job: AstJob, publish: bool = False):
         
     job.status = JobStatus.PROCESSING
     conn = None
+    conn = None
     
     try:
         # Form the AOI
-        # TODO: Is from features what we want to use here?Coordinate with API
         gdf = gpd.GeoDataFrame.from_features(job.aoi["features"])
+        
 
         logging.info("Setting AOI area of interest to EPSG:4326")
         gdf.crs ="EPSG:4326"
@@ -127,13 +128,22 @@ def run_worker(job: AstJob, publish: bool = False):
 
         tasks = build_tasks(job.registries)
 
-        # Create database connection: after the AOI, so a rejected AOI never opens one,
-        # and only when a dataset reads from BCGW.
         if any(task.source_type == DataAdapter.ORACLE for task in tasks):
+            if (
+                settings.oracle_user is None
+                or settings.oracle_password is None
+                or settings.oracle_host is None
+                or settings.oracle_database is None
+            ):
+                raise RuntimeError("Oracle connection settings are incomplete")
+
+            
             conn = OracleConnection(username=settings.oracle_user,
                                     password=settings.oracle_password.get_secret_value(),
                                     hostname=f'{settings.oracle_host}:{settings.oracle_port}/{settings.oracle_database}'
                                     )
+        
+        
         tracker = DiagnosticTracker()
         # engage engine
         ast_results = run_analysis(
@@ -144,11 +154,15 @@ def run_worker(job: AstJob, publish: bool = False):
             tracker=tracker,
             settings=None
         )
-        # TODO: what to do with tracker info?
+
+        output_path = Path("results") / f"{job.job_id}.json"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(ast_results.model_dump_json(indent=2), encoding="utf-8")
 
         # option pubilsh results
         if publish is True:
-            publish_results(job=job, ast_results=ast_results)
+            pass
+            #publish_results(job=job, ast_results=ast_results)
         job.status = JobStatus.COMPLETED
 
     except AOIError as e:
@@ -157,6 +171,8 @@ def run_worker(job: AstJob, publish: bool = False):
         logger.warning("Job %s failed, AOI rejected: %s", job.job_id, e)
         job.status = JobStatus.FAILED
         job.error = str(e)
+        return job
+
     except Exception as e:
         logger.exception(f"Job with run_worker {job.job_id} failed catastrophically.")
         job.status = JobStatus.FAILED
@@ -166,3 +182,6 @@ def run_worker(job: AstJob, publish: bool = False):
             conn.close()
 
     return job
+
+        # TODO: Handel errors in execution and publication
+

@@ -457,7 +457,7 @@ def test_tasks_from_registry_maps_fields_and_lowercases_geom():
 
     districts, roads = tasks
     assert districts.operator == "overlay"
-    assert districts.source_type == DataAdapter.ORACLE
+    assert districts.source_type == "ORACLE"             # data_adapter lower-cased
     assert districts.geom_type == "polygon"              # geometry_type lower-cased
     assert districts.feature_id_field == "OBJECTID"
     assert districts.keep_properties == ["NAME"]
@@ -465,7 +465,7 @@ def test_tasks_from_registry_maps_fields_and_lowercases_geom():
 
     assert roads.operator == "within_distance"
     assert roads.distance_m == 50.0
-    assert roads.source_type == DataAdapter.FILE
+    assert roads.source_type == "FILE"
     assert roads.datasource == "C:/data/roads.shp"
 
 
