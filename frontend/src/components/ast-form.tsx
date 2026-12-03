@@ -15,7 +15,6 @@ import resultsUrl from '../test/ast_demo_results_20261124.json?url';
 import { ResultsWindow } from "./results-display";
 import type { JobPayload } from "../types/results";
 
-import { useAuth } from "../auth/AuthContext";
 import type { User } from "oidc-client-ts";
 
 // Styles for this form.
@@ -102,6 +101,7 @@ const ASTForm: FC<ASTFormProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Results
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [jobResults, setJobResults] = useState<JobPayload[]>([]);
   const [submitError, setSubmitError] = useState("");
 
@@ -231,50 +231,77 @@ const ASTForm: FC<ASTFormProps> = ({
     }
   }
 
-  async function handleSubmission() {
+function validateInputs(): string {
+  if (!inputs.name.trim() || !inputs.email.trim()) {
+    return "Name and email are required.";
+  }
+  if (!inputs.region) {
+    return "Select a region.";
+  }
+  if (!inputs.source) {
+    return "Select a source (Tantalis or Upload).";
+  }
+  if (
+    inputs.source === SOURCE_TANTALIS &&
+    (!inputs.fileNumber.trim() || !inputs.dispositionId.trim() || !inputs.parcelId.trim())
+  ) {
+    return "Enter a File Number, Disposition ID and Parcel ID.";
+  }
+  if (inputs.source === SOURCE_UPLOAD && inputs.uploadFiles.length === 0) {
+    return "Choose a file to upload.";
+  }
+  return "";
+}
+
+async function handleSubmission(): Promise<void> {
+  setSubmitError("");
+
+  const validationError = validateInputs();
+  if (validationError) {
+    setSubmitError(validationError);
+    return;
+  }
+
+  setIsSubmitting(true);
     try {
       const formData = new FormData();
       formData.append("name", inputs.name.trim());
       formData.append("email", inputs.email.trim());
       formData.append("region", inputs.region);
       formData.append("source", inputs.source);
-      formData.append("crown_file_number", inputs.fileNumber.trim());
-      formData.append("disposition_number", inputs.dispositionId.trim());
-      formData.append("parcel_number", inputs.parcelId.trim());
       formData.append("generate_maps", String(inputs.maps));
       formData.append("export_overlap_results", String(inputs.overlaps));
-      if (inputs.uploadFiles[0]) {
+
+      if (inputs.source === SOURCE_TANTALIS) {
+        formData.append("crown_file_number", inputs.fileNumber.trim());
+        formData.append("disposition_number", inputs.dispositionId.trim());
+        formData.append("parcel_number", inputs.parcelId.trim());
+      } else if (inputs.uploadFiles[0]) {
         formData.append("upload_file", inputs.uploadFiles[0]);
       }
 
-      console.log("FormData entries:");
-
-      for (const [key, value] of formData.entries()) {
-        console.log(`${key}:`, value);
-      }
-
-      const response = await fetch("/api/jobs", {
-        method: "POST",
-        body: formData,
-      });
-      console.log(response)
+      const response = await fetch("/api/jobs", { method: "POST", body: formData });
 
       if (!response.ok) {
-        const errorDetails = await response.json();
-
-        console.error("API validation error:", errorDetails);
-
-        throw new Error(
-          `Request failed: ${response.status} - ${JSON.stringify(errorDetails.detail)}`
-        );
+        const body = await response.text();
+        let detail = body;
+        try {
+          const parsed = JSON.parse(body);
+          detail = JSON.stringify(parsed.detail ?? parsed);
+        } catch {
+          // Not JSON (for example a plain "Internal Server Error"), so keep the raw text.
+        }
+        console.error("API error:", response.status, body);
+        throw new Error(`Request failed: ${response.status} - ${detail}`);
       }
 
       const data = await response.json();
-
-      console.log(data);
-
+      console.log(data); // TODO: store/display once the response shape is settled
     } catch (error) {
-      console.error("Download failed:", error);
+      console.error("Submission failed:", error);
+      setSubmitError(error instanceof Error ? error.message : "Submission failed.");
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -431,10 +458,8 @@ const ASTForm: FC<ASTFormProps> = ({
       </div>
 
       <div className="button-container">
-        {/* Submit button. Note: there is no <form> around these fields and no submit
-            function yet, so this button doesn't do anything at the moment. */}
-        <Button onClick={handleSubmission} variant="primary" type="button">
-          Submit
+        <Button onPress={handleSubmission} variant="primary" type="button" isDisabled={isSubmitting}>
+          {isSubmitting ? "Submitting..." : "Submit"}
         </Button>
         <Button onClick={handleTestSubmission} variant="primary" type="button">
           Load Test Data
