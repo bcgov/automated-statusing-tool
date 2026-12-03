@@ -18,7 +18,7 @@ import { useAuth } from '../auth/AuthContext';
 // ASTForm <-> LandingPage <-> OLMap
 const LandingPage = () => {
   // Assesses authentication status in app
-  const { isAuthenticated, isLoadingAuth } = useAuth();
+  const { user, isAuthenticated, isLoadingAuth } = useAuth();
 
   // Shared form values: a map click updates these immediately through the event handler,
   // so ASTForm does not need an effect to synchronize a selection prop after rendering.
@@ -61,11 +61,11 @@ const LandingPage = () => {
   // What appears on the page.
   return (
     <>
-      {isLoadingAuth ? ( // Show a loading message while authentication status is being determined
+      {isAuthenticated === undefined ? ( // Show a loading message while authentication status is being determined
         <p>Loading authentication status...</p>
       ) : (
         <>
-          {isAuthenticated ? ( // TEMP: Render only if the user is authenticated
+          {isAuthenticated ? ( // Render only if the user is authenticated
             <div className="landing-page">
               {/* The form.
                   inputs / onInputsChange = the shared form values, held here on LandingPage.
@@ -83,6 +83,7 @@ const LandingPage = () => {
                 isCriticalConflictsOpen={isCriticalConflictsOpen}
                 onPreviewCriticalConflicts={handlePreviewCriticalConflicts}
                 onClearCriticalConflicts={handleCloseCriticalConflicts}
+                userInfo={user}
               />
 
               {/* The map.
