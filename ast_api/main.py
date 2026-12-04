@@ -195,12 +195,20 @@ def debug_queue(queue: rq.Queue = Depends(lambda: valkey_queue)):
 
 @app.get("/api/jobs/{job_id}/results")
 def get_job_results(job_id: str):
-    results_path = Path("/data/results") / f"{job_id}.json"
+    try:
+        validated_job_id = UUID(job_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid job ID",
+        )
+
+    results_path = Path("/data/results") / f"{validated_job_id}.json"
 
     if not results_path.exists():
         raise HTTPException(
             status_code=404,
-            detail="Results not found"
+            detail="Results not found",
         )
 
     try:
@@ -209,5 +217,5 @@ def get_job_results(job_id: str):
     except json.JSONDecodeError:
         raise HTTPException(
             status_code=500,
-            detail="Results file contains invalid JSON"
+            detail="Invalid results file",
         )
