@@ -2,6 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from enum import Enum
 from typing import Literal, Any, Dict, Optional
 from dataclasses import dataclass, field
+from datetime import datetime, UTC
 import yaml
 import geopandas as gpd
 
@@ -76,6 +77,7 @@ class AOIOptions(BaseModel):
 
 class CreateJob(BaseModel):
     job_id: str
+    aoi_id: str
     name: str
     email: str
     region: Regions | str
@@ -88,6 +90,8 @@ class CreateJob(BaseModel):
     aoi_options: AOIOptions = Field(default_factory=AOIOptions)
     status: JobStatus = JobStatus.QUEUED
     aoi: dict[str, Any] | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    error: str | None = None
 
 
 class JobQueueItem(BaseModel):

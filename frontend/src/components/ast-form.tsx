@@ -9,13 +9,7 @@ import type { ChangeEvent, FC } from "react";
 import { Button, Switch, Select, Radio, RadioGroup } from "@bcgov/design-system-react-components";
 import type { TantalisIdentifiers } from "../types/tantalis";
 
-// TEMP Test Results from JSON file
-import {loadJSON} from "../test/read-jsonfile";
-import resultsUrl from '../test/ast_demo_results_20261124.json?url';
 import { ResultsWindow } from "./results-display";
-import type { JobPayload } from "../types/results";
-
-import { useAuth } from "../auth/AuthContext";
 import type { User } from "oidc-client-ts";
 
 // Styles for this form.
@@ -102,8 +96,10 @@ const ASTForm: FC<ASTFormProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Results
-  const [jobResults, setJobResults] = useState<JobPayload[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
   // Updates one field and keeps all the others.
   // K is the field name. FormInputs[K] makes sure the value is the right type for that field
@@ -144,8 +140,8 @@ const ASTForm: FC<ASTFormProps> = ({
     clearFileInput();
     onViewTantalis(null);
     onClearCriticalConflicts();
-    setJobResults([]);
     setSubmitError("");
+    setActiveJobId(null);
   };
 
   const handleViewShapeToggle = (isEnabled: boolean): void => {
@@ -187,96 +183,99 @@ const ASTForm: FC<ASTFormProps> = ({
     onClearCriticalConflicts();
   };
 
-  function isResultsPayload(data: unknown): data is JobPayload[] {
-    return (
-      Array.isArray(data) &&
-      data.every(
-        (item) =>
-          typeof item === "object" &&
-          item !== null &&
-          typeof (item as JobPayload).job_id === "string" &&
-          typeof (item as JobPayload).aoi_id === "string"
-      )
-    );
-}
-
-  // Test Results Submission handler (real one commented out below)
-  async function handleTestSubmission() {
-    console.log(userInfo?.profile);
-    const email = userInfo?.profile.email ?? "";
-    const givenName = userInfo?.profile.given_name ?? "";
-    const familyName = userInfo?.profile.family_name ?? "";
-
-    setSubmitError("");
-
-    onInputsChange((values) => ({
-      ...values,
-      name: `${givenName ?? ""} ${familyName ?? ""}`.trim(),
-      email: email ?? "",
-    }));
-
-    try {
-      const payload = await loadJSON<JobPayload[]>(
-        resultsUrl,
-        isResultsPayload
-      );
-
-      setJobResults(payload);
-
-    } catch (error) {
-      console.error("Download failed:", error);
-      setSubmitError(
-        error instanceof Error ? error.message : "Submission failed."
-      );
+  function validateInputs(): string {
+    if (!inputs.name.trim() || !inputs.email.trim()) {
+      return "Name and email are required.";
     }
+    if (!inputs.region) {
+      return "Select a region.";
+    }
+    if (!inputs.source) {
+      return "Select a source (Tantalis or Upload).";
+    }
+    if (
+      inputs.source === SOURCE_TANTALIS &&
+      (!inputs.fileNumber.trim() || !inputs.dispositionId.trim() || !inputs.parcelId.trim())
+    ) {
+      return "Enter a File Number, Disposition ID and Parcel ID.";
+    }
+    if (inputs.source === SOURCE_UPLOAD && inputs.uploadFiles.length === 0) {
+      return "Choose a file to upload.";
+    }
+    return "";
   }
 
-  async function handleSubmission() {
+
+  async function handleSubmission(): Promise<void> {
+    setSubmitError("");
+
+    const validationError = validateInputs();
+    if (validationError) {
+      setSubmitError(validationError);
+      return;
+    }
+
+    setIsSubmitting(true);
+
     try {
       const formData = new FormData();
       formData.append("name", inputs.name.trim());
       formData.append("email", inputs.email.trim());
       formData.append("region", inputs.region);
       formData.append("source", inputs.source);
-      formData.append("crown_file_number", inputs.fileNumber.trim());
-      formData.append("disposition_number", inputs.dispositionId.trim());
-      formData.append("parcel_number", inputs.parcelId.trim());
       formData.append("generate_maps", String(inputs.maps));
       formData.append("export_overlap_results", String(inputs.overlaps));
-      if (inputs.uploadFiles[0]) {
+
+      if (inputs.source === SOURCE_TANTALIS) {
+        formData.append("crown_file_number", inputs.fileNumber.trim());
+        formData.append("disposition_number", inputs.dispositionId.trim());
+        formData.append("parcel_number", inputs.parcelId.trim());
+      } else if (inputs.uploadFiles[0]) {
         formData.append("upload_file", inputs.uploadFiles[0]);
-      }
-
-      console.log("FormData entries:");
-
-      for (const [key, value] of formData.entries()) {
-        console.log(`${key}:`, value);
       }
 
       const response = await fetch("/api/jobs", {
         method: "POST",
         body: formData,
       });
-      console.log(response)
 
       if (!response.ok) {
-        const errorDetails = await response.json();
+        const body = await response.text();
+        let detail = body;
 
-        console.error("API validation error:", errorDetails);
+        try {
+          const parsed = JSON.parse(body);
+          detail = JSON.stringify(parsed.detail ?? parsed);
+        } catch {
+          // Keep the raw response if it isn't JSON.
+        }
 
-        throw new Error(
-          `Request failed: ${response.status} - ${JSON.stringify(errorDetails.detail)}`
-        );
+        console.error("API error:", response.status, body);
+        throw new Error(`Request failed: ${response.status} - ${detail}`);
       }
 
       const data = await response.json();
+      const jobId = data.job?.job_id;
 
-      console.log(data);
+      if (typeof jobId !== "string") {
+        throw new Error(
+          `Expected job.job_id in API response. Received: ${JSON.stringify(data)}`
+        );
+      }
+
+      // Start monitoring the newly submitted job.
+      setActiveJobId(jobId);
 
     } catch (error) {
-      console.error("Download failed:", error);
+      console.error("Submission failed:", error);
+      setSubmitError(
+        error instanceof Error ? error.message : "Submission failed."
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   }
+
 
   // What appears on the page.
   return (
@@ -431,13 +430,8 @@ const ASTForm: FC<ASTFormProps> = ({
       </div>
 
       <div className="button-container">
-        {/* Submit button. Note: there is no <form> around these fields and no submit
-            function yet, so this button doesn't do anything at the moment. */}
-        <Button onClick={handleSubmission} variant="primary" type="button">
-          Submit
-        </Button>
-        <Button onClick={handleTestSubmission} variant="primary" type="button">
-          Load Test Data
+        <Button onPress={handleSubmission} variant="primary" type="button" isDisabled={isSubmitting}>
+          {isSubmitting ? "Submitting..." : "Submit"}
         </Button>
         {/* Clear button. type="button" so it never submits.
             onPress is the design system's version of onClick. */}
@@ -452,7 +446,7 @@ const ASTForm: FC<ASTFormProps> = ({
         </p>
       )}
 
-      <ResultsWindow jobResults={jobResults} />
+      <ResultsWindow jobId={activeJobId} />
     </div>
   );
 };

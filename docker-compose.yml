@@ -1,8 +1,10 @@
 x-shared-env: &shared-env
+  REDIS_HOST: valkey
   REDIS_PORT: ${REDIS_PORT:-6379}
   REDIS_PASSWORD: ${REDIS_PASSWORD}
   REDIS_DATABASE: ${REDIS_DATABASE:-0}
   REDIS_URL: valkey://:${REDIS_PASSWORD}@redis:${REDIS_PORT:-6379}/${REDIS_DATABASE:-0}
+  JOB_QUEUE: ${JOB_QUEUE:-ast_job_queue}
   API_PORT: ${API_PORT:-8000}
   S3_ENDPOINT: ${S3_ENDPOINT:-"http://seaweedfs:8333"}
   RESULTS_S3_ACCESS_ID: ${RESULTS_S3_ACCESS_ID}
@@ -12,6 +14,7 @@ x-shared-env: &shared-env
   AWS_REQUEST_CHECKSUM_CALCULATION: "when_required"
   AWS_RESPONSE_CHECKSUM_VALIDATION: "when_required"
   APP_VERSION: 'dev-local'
+  RESULTS_LOCAL_ROOT: /data/results
 
 services:
   ast-engine:
@@ -19,13 +22,13 @@ services:
     build:
       context: .
       dockerfile: ./ast_engine/Dockerfile
-    container_name: ast-worker
+    container_name: ast-engine
     environment:
       <<: *shared-env
     env_file:
       - .env
     volumes:
-      - data:/data/engine
+      - data:/data
     networks:
       - ast-net
   
@@ -42,7 +45,7 @@ services:
     env_file:
       - .env
     volumes:
-      - data:/data/api
+      - data:/data
     networks:
       - ast-net
     command: uv run python -m uvicorn ast_api.main:app --host 0.0.0.0 --port ${BACKEND_PORT:-8000} --reload
