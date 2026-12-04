@@ -24,7 +24,7 @@ export interface PartResult {
 
 export interface AnalysisResult {
   analysis_timestamp: string;
-  registry: number | null;
+  registry: string | null;
   operator_type: string;
   spatial_link: string | null;
   total_area?: number | null;

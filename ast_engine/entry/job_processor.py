@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 import sqlite3 
 from ast_api.config.settings import Settings
+import redis
 
 import geopandas as gpd
 
@@ -12,6 +13,22 @@ from ast_engine.config.registry import utils
 from ast_engine.entry.worker import AstJob, JobStatus, run_worker
 
 settings = Settings()
+redis_client = redis.Redis(
+    host=settings.redis_host,
+    port=settings.redis_port,
+    db=settings.redis_database,
+    password=settings.redis_password.get_secret_value() if settings.redis_password else None,
+    decode_responses=True,
+)
+
+
+def cache_job_state(job_id: str, status: str, result: dict | None = None, error: str | None = None) -> None:
+    state = {"status": status}
+    if result is not None:
+        state["result"] = result
+    if error is not None:
+        state["error"] = error
+    redis_client.set(f"ast:job:{job_id}:state", json.dumps(state), ex=86400)
 
 
 
@@ -19,6 +36,7 @@ def process_job(queue_item: str):
     # Temporary: use one registry configured for all jobs.
     # Hard coded right now -> ! 
     registry = utils.load_yaml(Path(str(settings.registry)))
+    cache_job_state(str(queue_item), "Processing")
 
     with sqlite3.connect("ast_api/jobs.db") as conn:
         call = conn.execute(
@@ -65,4 +83,16 @@ def process_job(queue_item: str):
             completed_job = run_worker(engine_job, publish=False)
             if completed_job is None:
                 raise RuntimeError(f"Engine failed for AOI {body['job_id']}")
+            if completed_job.status == JobStatus.COMPLETED:
+                cache_job_state(
+                    str(queue_item),
+                    "Completed",
+                    result=completed_job.result,
+                )
+            else:
+                cache_job_state(
+                    str(queue_item),
+                    "Failed",
+                    error=completed_job.error,
+                )
 

@@ -168,8 +168,9 @@ async def create_job_in_queue_and_db(
         )
         
     queue.enqueue(
-        "ast_api.job_management.test.process_job",
+        "ast_engine.entry.job_processor.process_job",
         queue_item.job_id,
+        job_id=queue_item.job_id,
     )
 
     return {
@@ -224,3 +225,18 @@ def get_results():
 
     with path.open(encoding="cp1252") as f:
         return json.load(f)
+
+
+@app.get("/api/results/{job_id}")
+def get_job_result(job_id: str, queue: redis.Redis = Depends(lambda: redis_client)):
+    raw_state = queue.get(f"ast:job:{job_id}:state")
+    if raw_state is None:
+        raise HTTPException(status_code=404, detail="Job result is not available yet")
+
+    state = json.loads(raw_state)
+    return {
+        "job_id": job_id,
+        "status": state["status"],
+        "result": state.get("result"),
+        "error": state.get("error"),
+    }

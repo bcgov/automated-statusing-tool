@@ -44,6 +44,7 @@ class AstJob(BaseModel):
     aoi_options: AOIOptions = Field(default_factory=AOIOptions)
     status: Optional [JobStatus]
     error: Optional[str] = None
+    result: Optional[dict[str, Any]] = None
     
 # def publish_results(job: AstJob, ast_results: AstResults):
 #     # Publishes AstResults to local disk storage or S3
@@ -155,9 +156,7 @@ def run_worker(job: AstJob, publish: bool = False):
             settings=None
         )
 
-        output_path = Path("results") / f"{job.job_id}.json"
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(ast_results.model_dump_json(indent=2), encoding="utf-8")
+        job.result = ast_results.model_dump(mode="json")
 
         # option pubilsh results
         if publish is True:

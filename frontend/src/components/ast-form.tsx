@@ -270,11 +270,42 @@ const ASTForm: FC<ASTFormProps> = ({
       }
 
       const data = await response.json();
-
       console.log(data);
 
+      const jobId = data.item?.job_id as string | undefined;
+      if (!jobId) {
+        throw new Error("The API did not return a job ID.");
+      }
+
+      setSubmitError("");
+
+      const deadline = Date.now() + 120_000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+
+        const resultResponse = await fetch(`/api/results/${encodeURIComponent(jobId)}`);
+        if (resultResponse.status === 404) continue;
+        if (!resultResponse.ok) {
+          throw new Error(`Result request failed: ${resultResponse.status}`);
+        }
+
+        const resultState = await resultResponse.json();
+        if (resultState.status === "Completed" && resultState.result) {
+          setJobResults([resultState.result as JobPayload]);
+          return;
+        }
+        if (resultState.status === "Failed") {
+          throw new Error(resultState.error || "The analysis job failed.");
+        }
+      }
+
+      throw new Error("Timed out waiting for the analysis result.");
+
     } catch (error) {
-      console.error("Download failed:", error);
+      console.error("Submission failed:", error);
+      setSubmitError(
+        error instanceof Error ? error.message : "Submission failed."
+      );
     }
   }
 
