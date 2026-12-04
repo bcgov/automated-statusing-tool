@@ -131,11 +131,16 @@ def test_blank_dissolve_field_names_are_dropped():
         ({"dissolve_mode": "preserve_features"}, 3),
     ],
 )
-def test_the_aoi_options_decide_the_aoi_parts(analysed_aoi, aoi_options, expected_parts):
+def test_the_aoi_options_decide_the_aoi_parts(
+    analysed_aoi,
+    tmp_path,
+    aoi_options,
+    expected_parts,
+):
     job = run_worker(_job(**aoi_options))
 
     assert job.status == JobStatus.COMPLETED
-    assert len(analysed_aoi["aoi"].gdf) == expected_parts
+    assert len(job.aoi["parts"]) == expected_parts
 
 
 # --- How a job ends -------------------------------------------------------------

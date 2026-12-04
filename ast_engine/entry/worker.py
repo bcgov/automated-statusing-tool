@@ -151,7 +151,7 @@ def run_worker(job: AstJob, publish: bool = False):
             settings=None
         )
 
-        output_path = Path("/data/results") / f"{job.job_id}.json"
+        output_path = settings.results_dir / f"{job.job_id}.json"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(ast_results.model_dump_json(indent=2), encoding="utf-8")
 
