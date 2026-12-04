@@ -124,23 +124,24 @@ def test_blank_dissolve_field_names_are_dropped():
 
 
 @pytest.mark.parametrize(
-    "aoi_options, expected_parts",
+    "aoi_options, expected_features, expected_parts",
     [
-        ({}, 1),
-        ({"dissolve_mode": "by_fields", "dissolve_fields": ["BLOCK"]}, 2),
-        ({"dissolve_mode": "preserve_features"}, 3),
+        ({}, 1, 3),
+        ({"dissolve_mode": "by_fields", "dissolve_fields": ["BLOCK"]}, 2, 3),
+        ({"dissolve_mode": "preserve_features"}, 3, 3),
     ],
 )
 def test_the_aoi_options_decide_the_aoi_parts(
     analysed_aoi,
-    tmp_path,
     aoi_options,
+    expected_features,
     expected_parts,
 ):
     job = run_worker(_job(**aoi_options))
 
     assert job.status == JobStatus.COMPLETED
-    assert len(job.aoi["parts"]) == expected_parts
+    assert len(analysed_aoi["aoi"].gdf) == expected_features
+    assert analysed_aoi["aoi"].part_count == expected_parts
 
 
 # --- How a job ends -------------------------------------------------------------
