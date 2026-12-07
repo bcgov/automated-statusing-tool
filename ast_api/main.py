@@ -1,33 +1,33 @@
 #main to run the fastapi backend connection to the ast_engine
 import json
 import logging
-from multiprocessing import Queue
 from pathlib import Path
 import geopandas as gpd
 import pandas as pd 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-import redis
+from shared.config.settings import RedisSettings
+from shared.config.redis import create_redis_client
 import rq
-
-from ast_api.config.settings import Settings
 
 from contextlib import asynccontextmanager
 
-import redis
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
 from pydantic import ValidationError
 
-from .database import create_job, create_table, get_jobs
-from shared_models.models import AOIOptions, CreateJob, JobQueueItem, JobStatus
+from shared.database.jobs import create_job, create_table, get_job, get_jobs
+from shared.models.models import AOIOptions, CreateJob, JobQueueItem, JobStatus
 
 
-settings = Settings()
+redis_settings = RedisSettings()
 logger = logging.getLogger("ast_api.main")
 
-redis_client = redis.Redis(host="localhost", port=6379, decode_responses=True)
-valkey_queue = rq.Queue(settings.job_queue, connection=redis_client)
+redis_client = create_redis_client(redis_settings)
 
+valkey_queue = rq.Queue(
+    redis_settings.job_queue,
+    connection=redis_client,
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,6 +36,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
 
 @app.post("/api/jobs", status_code=status.HTTP_201_CREATED)
 async def create_job_in_queue_and_db(
@@ -55,52 +56,11 @@ async def create_job_in_queue_and_db(
     upload_file: UploadFile | None = File(None),
     queue: rq.Queue = Depends(lambda: valkey_queue),
 ):
-    
-    uni_job_id = str(uuid4())  # Generate a unique job ID
-    
-    #Tantalis File 
-    if source == 1 and not all((crown_file_number, disposition_number, parcel_number)):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="TANTALIS source requires file, disposition, and parcel identifiers",
-        )
+    # Generate independent identifiers.
+    job_id = str(uuid4())
+    aoi_id = str(uuid4())
 
-    if source == 1 and all ((crown_file_number, disposition_number, parcel_number)):
-        aoi = {
-            "crown_file_number": crown_file_number,
-            "disposition_number": disposition_number,
-            "parcel_number": parcel_number,
-        }
-        job = CreateJob(
-            job_id=uni_job_id,
-            name=name,
-            email=email,
-            region=region,
-            source=source,
-            crown_file_number=crown_file_number,
-            disposition_number=disposition_number,
-            parcel_number=parcel_number,
-            generate_maps=generate_maps,
-            export_overlap_results=export_overlap_results,
-            status=JobStatus.QUEUED,
-            aoi=aoi,
-        )
-
-        create_job(job)
-
-        queue_item = JobQueueItem(
-            job_id=uni_job_id,
-    
-        )
-
-
-    #File Upload 
-    if source == 2 and upload_file is None:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Upload source requires an uploaded spatial file",
-        )
-    # How a multi-row AOI is reported (#219), with the same checks as the engine's AOIRequest.
+    # Validate and construct AOI processing options.
     try:
         aoi_options = AOIOptions(
             dissolve_mode=dissolve_mode,
@@ -108,46 +68,29 @@ async def create_job_in_queue_and_db(
             allow_overlaps=allow_overlaps,
             part_policy=part_policy,
         )
-    except ValidationError as exc:
+    except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="; ".join(error["msg"] for error in exc.errors()),
+            detail=e.errors(),
         )
 
-    upload_metadata = None
-    if upload_file is not None:
-        upload_content = await upload_file.read()
-        await upload_file.seek(0)
-        
-        try:
-            aoi_gdf = gpd.read_file(upload_file.file)
-
-            if aoi_gdf.crs is None:
-                raise HTTPException(status_code=422, detail="Uploaded spatial file must define a CRS")
-
-            aoi_gdf = aoi_gdf.to_crs("EPSG:4326")
-
-        except (ValueError, RuntimeError) as error:
+    # TANTALIS source
+    if source == 1:
+        if not all((crown_file_number, disposition_number, parcel_number)):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="Uploaded file could not be read as a spatial dataset",
-            ) from error
-
-        for column in aoi_gdf.select_dtypes(
-            include=["datetime", "datetimetz"]
-        ).columns:
-            aoi_gdf[column] = aoi_gdf[column].map(
-                lambda value: value.isoformat() if pd.notna(value) else None
+                detail="TANTALIS source requires file, disposition, and parcel identifiers",
             )
 
-        
-        
-        
-        aoi_geojson = json.loads(aoi_gdf.to_json())
-     
+        aoi = {
+            "crown_file_number": crown_file_number,
+            "disposition_number": disposition_number,
+            "parcel_number": parcel_number,
+        }
 
         job = CreateJob(
-            job_id=uni_job_id,
+            job_id=job_id,
+            aoi_id=aoi_id,
             name=name,
             email=email,
             region=region,
@@ -157,70 +100,122 @@ async def create_job_in_queue_and_db(
             parcel_number=parcel_number,
             generate_maps=generate_maps,
             export_overlap_results=export_overlap_results,
+            aoi_options=aoi_options,
+            status=JobStatus.QUEUED,
+            aoi=aoi,
+        )
+
+    # Uploaded spatial file source
+    elif source == 2:
+        if upload_file is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Upload source requires an uploaded spatial file",
+            )
+
+        try:
+            # Replace this section with your existing GeoPandas processing.
+            gdf = gpd.read_file(upload_file.file)
+
+            if gdf.crs is None:
+                raise ValueError("Uploaded spatial data must have a defined CRS.")
+
+            gdf = gdf.to_crs("EPSG:4326")
+
+            # Convert datetime columns to JSON-compatible strings.
+            for column in gdf.select_dtypes(include=["datetime", "datetimetz"]).columns:
+                gdf[column] = gdf[column].astype(str)
+
+            aoi_geojson = json.loads(gdf.to_json())
+
+        except Exception as e:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Unable to process uploaded spatial file: {e}",
+            )
+
+        job = CreateJob(
+            job_id=job_id,
+            aoi_id=aoi_id,
+            name=name,
+            email=email,
+            region=region,
+            source=source,
+            generate_maps=generate_maps,
+            export_overlap_results=export_overlap_results,
+            aoi_options=aoi_options,
             status=JobStatus.QUEUED,
             aoi=aoi_geojson,
         )
-        
-        create_job(job)
 
-        queue_item = JobQueueItem(
-            job_id=uni_job_id
-        )
-        
+    # Persist before enqueueing.
+    create_job(job)
+
+    queue_item = JobQueueItem(job_id=job_id)
+
     queue.enqueue(
-        "ast_api.job_management.test.process_job",
-        queue_item.job_id,
+        "ast_engine.entry.job_handler.process_job",
+        job_id,
+        job_id=job_id,
     )
 
     return {
         "job": job.model_dump(mode="json"),
         "item": queue_item.model_dump(mode="json"),
-        "upload": upload_metadata,
     }
-
-
-@app.get("/jobs")
-def read_jobs():
-    return get_jobs()
 
 
 @app.get(
     "/api/jobs",
-    response_model=list[JobQueueItem],
     status_code=status.HTTP_200_OK,
 )
-def get_whole_queue(queue: redis.Redis = Depends(lambda: redis_client)):
-    raw_jobs = [json.loads(item) for item in queue.lrange("jobs_queue", 0, -1)]
-    return [JobQueueItem(**job) for job in raw_jobs]
+def read_jobs():
+    return get_jobs()
 
 
-@app.get(
-    "/api/jobs/{job_id}",
-    response_model=JobQueueItem,
-    status_code=status.HTTP_200_OK,
-)
-def get_job_by_id(job_id: str, queue: redis.Redis = Depends(lambda: redis_client)):
-    raw_jobs = [json.loads(item) for item in queue.lrange("jobs_queue", 0, -1)]
-    job = next((job for job in raw_jobs if job["job_id"] == job_id), None)
+@app.get("/api/jobs/{job_id}")
+def read_job(job_id: str):
+    job = get_job(job_id)
+
     if not job:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
-    return JobQueueItem(**job)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Job not found",
+        )
 
+    return job
 
 @app.get("/api/debug/queue")
-def debug_queue(queue: redis.Redis = Depends(lambda: redis_client)):
-    items = [json.loads(item) for item in queue.lrange("jobs_queue", 0, -1)]
+def debug_queue(queue: rq.Queue = Depends(lambda: valkey_queue)):
     return {
-        "count": len(items),
-        "items": items,
+        "name": queue.name,
+        "count": queue.count,
+        "job_ids": queue.job_ids,
     }
 
-@app.get("/api/results")
-def get_results():
-    '''
-    Sample route for now -> returns a simple JSON results output object
-    '''
-    path = Path("ast_api/tests/data/results.json")
+@app.get("/api/jobs/{job_id}/results")
+def get_job_results(job_id: str):
+    try:
+        validated_job_id = UUID(job_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid job ID",
+        )
 
-    with path.open(encoding="cp1252") as f:
-        return json.load(f)
+    results_path = Path("/data/results") / f"{validated_job_id}.json"
+
+    if not results_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Results not found",
+        )
+
+    try:
+        with results_path.open("r", encoding="utf-8") as f:
+            return json.load(f)
+    except json.JSONDecodeError:
+        raise HTTPException(
+            status_code=500,
+            detail="Invalid results file",
+        )

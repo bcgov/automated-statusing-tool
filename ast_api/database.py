@@ -1,12 +1,13 @@
+import os
 import json
 from pathlib import Path
 import sqlite3
 
 
-from shared_models.models import CreateJob, JobStatus
+from shared.models.models import CreateJob, JobStatus
 
 #create path anchored to the current file's directory
-DB_PATH = Path(__file__).resolve().parent / "jobs.db"
+DB_PATH = Path(os.getenv("DB_PATH", "/data/jobs.db"))
 
 def create_connection():
     return sqlite3.connect(DB_PATH)
@@ -48,7 +49,6 @@ def create_job(job: CreateJob) -> str:
         row,
     )
     conn.commit()
-    job_id = int(cursor.lastrowid)
     conn.close()
     return job.job_id
 
@@ -69,3 +69,25 @@ def get_jobs():
     jobs = cursor.fetchall()
     conn.close()
     return jobs
+
+def get_job(job_id: str) -> CreateJob | None:
+    conn = create_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        """
+        SELECT body
+        FROM jobs
+        WHERE job_id = ?
+        """,
+        (str(job_id),),
+    )
+
+    row = cursor.fetchone()
+    conn.close()
+
+    if row is None:
+        return None
+
+    data = json.loads(row[0])
+    return CreateJob.model_validate(data)

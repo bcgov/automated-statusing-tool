@@ -46,13 +46,6 @@ class Settings(BaseSettings):
     results_s3_bucket: str | None = None
     results_prefix: str = "ast-results"
 
-    # redis
-    job_queue: str = "ast_job_queue"
-    redis_host: str = "localhost"
-    redis_port: int = 6379
-    redis_database: int = 0
-    redis_password: SecretStr | None = None
-
     # engine settings
     system_crs: str = "EPSG:3005"
 

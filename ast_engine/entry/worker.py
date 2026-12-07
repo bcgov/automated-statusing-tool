@@ -1,14 +1,12 @@
-import os
 import logging
 from pathlib import Path
 import geopandas as gpd
-from datetime import datetime, UTC
 from uuid import UUID
 from enum import StrEnum
 from typing import Optional, Any, Iterable
 from pydantic import BaseModel, Field
 
-from shared_models.models import AOIOptions
+from shared.models.models import AOIOptions
 from ast_engine.core.aoi import AOIBuilder, AOIBuildRequest, AOIRequest
 from ast_engine.core.aoi.exceptions import AOIError, AOIValidationError
 from ast_engine.config.registry.models import DataAdapter
@@ -20,7 +18,6 @@ from ast_engine.storage.publisher import ResultsPublisher
 from ast_engine.storage import create_results_writer, JobStorageContext
 from ast_engine.storage.models import OperatorArtifact
 from ast_engine.config.settings import Settings
-from ast_engine.config.registry.models import DataAdapter
 
 logger = logging.getLogger(__name__)
 settings = Settings()
@@ -35,15 +32,15 @@ class JobStatus(StrEnum):
 #Payload structure TODO: ensure aoi crs is same as api and frontend
 class AstJob(BaseModel):
     job_id: UUID
-    registries: Iterable[tuple[str, Any]]
-    created_at: Optional[str] = None
+    registries: list[tuple[str, Any]]
+    created_at: str | None = None
     user: str
     aoi_id: str
     aoi_name: str
-    aoi: dict[str, Any] #gdf.to_json()
+    aoi: dict[str, Any]
     aoi_options: AOIOptions = Field(default_factory=AOIOptions)
-    status: Optional [JobStatus]
-    error: Optional[str] = None
+    status: JobStatus = JobStatus.QUEUED
+    error: str | None = None
     
 # def publish_results(job: AstJob, ast_results: AstResults):
 #     # Publishes AstResults to local disk storage or S3
@@ -100,7 +97,6 @@ def run_worker(job: AstJob, publish: bool = False):
         
     job.status = JobStatus.PROCESSING
     conn = None
-    conn = None
     
     try:
         # Form the AOI
@@ -155,7 +151,7 @@ def run_worker(job: AstJob, publish: bool = False):
             settings=None
         )
 
-        output_path = Path("results") / f"{job.job_id}.json"
+        output_path = Path(settings.results_local_root) / f"{job.job_id}.json"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(ast_results.model_dump_json(indent=2), encoding="utf-8")
 
