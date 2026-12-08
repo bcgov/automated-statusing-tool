@@ -67,9 +67,6 @@ class AOIOptions(BaseModel):
             raise ValueError("dissolve_mode 'by_fields' needs at least one dissolve field")
         if self.dissolve_mode != "by_fields" and self.dissolve_fields:
             raise ValueError("dissolve_fields can only be used with dissolve_mode 'by_fields'")
-        if self.part_policy == "exploded":
-            # Waiting on the AOI part builder (#237).
-            raise ValueError("part_policy 'exploded' (one part per polygon) is not available yet")
         return self
 
 
