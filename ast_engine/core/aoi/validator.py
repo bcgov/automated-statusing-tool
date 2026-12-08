@@ -3,8 +3,7 @@ from __future__ import annotations
 import geopandas as gpd
 import logging
 
-from ast_engine.core.validation.spatial_validation import SpatialValidator
-
+from ast_engine.core.validation import SpatialValidator
 from .models import (
     AOIProperties,
     AOINormalizationReport,
