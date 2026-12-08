@@ -127,6 +127,7 @@ def main() -> None:
             for dataset in hydrated:
                 print(dataset)
                 try:
+                    # Filter on file-based datasources
                     GEO_EXTENSIONS = (".gdb", ".gpkg", ".shp", ".geojson", ".kml", ".kmz")
                     if "/" in dataset.datasource or "\\" in dataset.datasource or dataset.datasource.lower().endswith(GEO_EXTENSIONS):
                         dataset.datasource = utils.parquet_creator(dataset.datasource, settings.registry_parquet_path)
