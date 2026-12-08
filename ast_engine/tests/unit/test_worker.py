@@ -174,7 +174,6 @@ def test_the_aoi_options_decide_the_aoi_parts(
 #     assert allowed.status == JobStatus.COMPLETED
 
 
-<<<<<<< HEAD
 # TODO: The sliver test is disabled because the AOIBuilder no longer rejects slivers.
 # It is now up to the analysis to decide if a part is too small to analyze. Kept in for
 # reference once validation is reintroduced. Modifications may be required.
@@ -185,14 +184,6 @@ def test_the_aoi_options_decide_the_aoi_parts(
 
 #     job = run_worker(_job(with_sliver))
 
-=======
-# def test_a_sliver_piece_fails_the_job_with_the_reason():
-#     # A 20 m x 20 m piece is 0.04 ha, under the 0.1 ha sliver limit.
-#     with_sliver = [({"BLOCK": "A"}, _cell(0)), ({"BLOCK": "B"}, _cell(1, size=20.0))]
-
-#     job = run_worker(_job(with_sliver))
-
->>>>>>> main
 #     assert job.status == JobStatus.FAILED
 #     assert "sliver" in job.error
 
