@@ -148,4 +148,3 @@ class Registry(BaseModel):
     # Defaults to empty so registries built before this existed still load.
     skipped: List[SkippedDataset] = []
 
-

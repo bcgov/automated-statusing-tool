@@ -28,6 +28,7 @@ class Settings(BaseSettings):
 
     # Registry storage settings
     registry_spreadsheet_path: str | None = None
+    registry_parquet_path: str | None = None
     registry_output_path: str | None = None
 
     # retain spatial results
@@ -45,13 +46,7 @@ class Settings(BaseSettings):
     results_s3_key: SecretStr | None = None
     results_s3_bucket: str | None = None
     results_prefix: str = "ast-results"
-
-    # redis
-    job_queue: str = "ast_job_queue"
-    redis_host: str = "localhost"
-    redis_port: int = 6379
-    redis_database: int = 0
-    redis_password: SecretStr | None = None
+    registry_prefix: str = "app-data/registry"
 
     # engine settings
     system_crs: str = "EPSG:3005"
@@ -60,7 +55,10 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
+        extra="ignore",
     )
+
+    registry: str | None = None
     
     def validate_system(self) -> list[str]:
         """Validate environment before orchestration. Returns list of issues."""

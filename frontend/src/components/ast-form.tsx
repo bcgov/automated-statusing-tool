@@ -8,6 +8,10 @@ import type { ChangeEvent, FC } from "react";
 // Ready-made form pieces from the BC Government design system.
 import { Button, Switch, Select, Radio, RadioGroup } from "@bcgov/design-system-react-components";
 import type { TantalisIdentifiers } from "../types/tantalis";
+
+import { ResultsWindow } from "./results-display";
+import type { User } from "oidc-client-ts";
+
 // Styles for this form.
 import "./ast-form.scss";
 
@@ -27,6 +31,7 @@ interface ASTFormProps {
   isCriticalConflictsOpen: boolean;
   onPreviewCriticalConflicts: () => void;
   onClearCriticalConflicts: () => void;
+  userInfo: User;
 }
 
 // Every field in the form and the type of value it holds.
@@ -84,10 +89,17 @@ const ASTForm: FC<ASTFormProps> = ({
   onPreviewMessageChange,
   onViewTantalis,
   onClearCriticalConflicts,
+  userInfo,
 }) => {
   const [selectedUploadPath, setSelectedUploadPath] = useState("");
   // Direct link to the file picker, so it can be reset.
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Results
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
   // Updates one field and keeps all the others.
   // K is the field name. FormInputs[K] makes sure the value is the right type for that field
@@ -128,6 +140,8 @@ const ASTForm: FC<ASTFormProps> = ({
     clearFileInput();
     onViewTantalis(null);
     onClearCriticalConflicts();
+    setSubmitError("");
+    setActiveJobId(null);
   };
 
   const handleViewShapeToggle = (isEnabled: boolean): void => {
@@ -169,39 +183,99 @@ const ASTForm: FC<ASTFormProps> = ({
     onClearCriticalConflicts();
   };
 
-  async function handleSubmission() {
+  function validateInputs(): string {
+    if (!inputs.name.trim() || !inputs.email.trim()) {
+      return "Name and email are required.";
+    }
+    if (!inputs.region) {
+      return "Select a region.";
+    }
+    if (!inputs.source) {
+      return "Select a source (Tantalis or Upload).";
+    }
+    if (
+      inputs.source === SOURCE_TANTALIS &&
+      (!inputs.fileNumber.trim() || !inputs.dispositionId.trim() || !inputs.parcelId.trim())
+    ) {
+      return "Enter a File Number, Disposition ID and Parcel ID.";
+    }
+    if (inputs.source === SOURCE_UPLOAD && inputs.uploadFiles.length === 0) {
+      return "Choose a file to upload.";
+    }
+    return "";
+  }
+
+
+  async function handleSubmission(): Promise<void> {
+    setSubmitError("");
+
+    const validationError = validateInputs();
+    if (validationError) {
+      setSubmitError(validationError);
+      return;
+    }
+
+    setIsSubmitting(true);
+
     try {
       const formData = new FormData();
       formData.append("name", inputs.name.trim());
       formData.append("email", inputs.email.trim());
       formData.append("region", inputs.region);
       formData.append("source", inputs.source);
-      formData.append("crown_file_number", inputs.fileNumber.trim());
-      formData.append("disposition_number", inputs.dispositionId.trim());
-      formData.append("parcel_number", inputs.parcelId.trim());
       formData.append("generate_maps", String(inputs.maps));
       formData.append("export_overlap_results", String(inputs.overlaps));
-      if (inputs.uploadFiles[0]) {
+
+      if (inputs.source === SOURCE_TANTALIS) {
+        formData.append("crown_file_number", inputs.fileNumber.trim());
+        formData.append("disposition_number", inputs.dispositionId.trim());
+        formData.append("parcel_number", inputs.parcelId.trim());
+      } else if (inputs.uploadFiles[0]) {
         formData.append("upload_file", inputs.uploadFiles[0]);
       }
 
-      const response = await fetch("http://localhost:8000/api/jobs", {
+      const response = await fetch("/api/jobs", {
         method: "POST",
         body: formData,
       });
 
       if (!response.ok) {
-        throw new Error(`Request failed: ${response.status}`);
+        const body = await response.text();
+        let detail = body;
+
+        try {
+          const parsed = JSON.parse(body);
+          detail = JSON.stringify(parsed.detail ?? parsed);
+        } catch {
+          // Keep the raw response if it isn't JSON.
+        }
+
+        console.error("API error:", response.status, body);
+        throw new Error(`Request failed: ${response.status} - ${detail}`);
       }
 
       const data = await response.json();
+      const jobId = data.job?.job_id;
 
-      console.log(data);
+      if (typeof jobId !== "string") {
+        throw new Error(
+          `Expected job.job_id in API response. Received: ${JSON.stringify(data)}`
+        );
+      }
+
+      // Start monitoring the newly submitted job.
+      setActiveJobId(jobId);
 
     } catch (error) {
-      console.error("Download failed:", error);
+      console.error("Submission failed:", error);
+      setSubmitError(
+        error instanceof Error ? error.message : "Submission failed."
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   }
+
 
   // What appears on the page.
   return (
@@ -356,10 +430,8 @@ const ASTForm: FC<ASTFormProps> = ({
       </div>
 
       <div className="button-container">
-        {/* Submit button. Note: there is no <form> around these fields and no submit
-            function yet, so this button doesn't do anything at the moment. */}
-        <Button onClick={handleSubmission} variant="primary" type="button">
-          Submit
+        <Button onPress={handleSubmission} variant="primary" type="button" isDisabled={isSubmitting}>
+          {isSubmitting ? "Submitting..." : "Submit"}
         </Button>
         {/* Clear button. type="button" so it never submits.
             onPress is the design system's version of onClick. */}
@@ -367,6 +439,14 @@ const ASTForm: FC<ASTFormProps> = ({
           Clear Form
         </Button>
       </div>
+
+      {submitError && (
+        <p className="results-error" role="alert">
+          {submitError}
+        </p>
+      )}
+
+      <ResultsWindow jobId={activeJobId} />
     </div>
   );
 };

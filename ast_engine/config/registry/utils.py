@@ -30,6 +30,47 @@ def get_credentials() -> tuple[str, str, str]:
         sys.exit("Missing BCGW credentials; aborting.")
     return user, password, host
 
+def upload_to_s3(
+    file_path: str | Path,
+    bucket: str | None = None,
+    access_id: str | None = None,
+    access_key: str | None = None,
+    endpoint_url: str | None = None,
+    object_key: str | None = None,
+    object_prefix: str | None = None,
+) -> str:
+    '''Upload a local file and return its s3:// bucket/key URI.'''
+    import boto3
+
+    path = Path(file_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"File to upload does not exist: {path}")
+
+    endpoint_url = endpoint_url or settings.results_s3_endpoint_url
+    if not endpoint_url:
+        raise ValueError("An S3 endpoint URL is required (endpoint_url or RESULTS_S3_ENDPOINT_URL).")
+
+    bucket = bucket or settings.results_s3_bucket
+    if not bucket:
+        raise ValueError("An S3 bucket is required (bucket or RESULTS_S3_BUCKET).")
+
+    key = object_key if object_key is not None else path.name
+    if object_prefix:
+        key = f"{object_prefix.rstrip('/')}/{key}"
+    if not key or key.startswith("/"):
+        raise ValueError("object_key must be a non-empty relative S3 key.")
+
+    secret = access_key or (settings.results_s3_key.get_secret_value() if settings.results_s3_key else None)
+    client = boto3.client(
+        "s3",
+        aws_access_key_id=access_id or settings.results_s3_access_id,
+        aws_secret_access_key=secret,
+        endpoint_url=endpoint_url or settings.results_s3_endpoint_url,
+        use_ssl=settings.s3_use_ssl,
+    )
+    client.upload_file(Filename=str(path), Bucket=bucket, Key=key)
+    return f"s3://{bucket}/{key}"
+
 def load_yaml(file_path: Path, os_name:str|None = None) -> Registry:
     from os import name
     logger.debug(f"Loading YAML file {file_path}")
@@ -266,5 +307,55 @@ class RegistryBuilder():
             skipped=self.skipped)
         return registry
 
+def parquet_creator(input_data, output_folder):
+    '''
+    Creates a geoparquet file from the specified dataset.
+    The dataset is converted to epsg 3005 before being written to the parquet file.
+        input_data: the dataset to be written to the parquet file.
+            This can be a shapfile, geodatabase, or oracle dataset.
+        
+        output_folder: folder where the parquet file will be created
+    
+    Returns the path to the geoparquet file.
+    '''
+    import geopandas as gpd
+    import os
+    import pyogrio
+
+    from ast_engine.core.data_adapters.exceptions import DataAdapterError
+    GEO_EXTENSIONS = (".gdb", ".gpkg", ".shp", ".geojson", ".kml", ".kmz")
+    if "/" in input_data or "\\" in input_data or input_data.lower().endswith(GEO_EXTENSIONS):
+        try:
+            if ".gdb" in input_data.lower():
+                gdb_part, layer_part = input_data.split(".gdb", 1)
+                gdb_path = f"{gdb_part}.gdb"
+                layer_part = layer_part.lstrip("/\\")
+                layer_parts = Path(layer_part).parts
+                if len(layer_parts) == 1:
+                    featureclass = layer_parts[0]
+                    layer_name = featureclass
+                elif len(layer_parts) == 2:
+                    feature_dataset, featureclass = layer_parts
+                    layer_name = f"{feature_dataset}/{featureclass}" # why pull it apart and put back together?
+                name = f"{Path(gdb_path).stem}_{'_'.join(layer_parts)}"
+                gdf = gpd.read_file(gdb_path, layer=layer_name)
+            else:
+                gdf = gpd.read_file(input_data)
+            gdf = gdf.to_crs(epsg=3005)
+            # Calculate the bounding box for each geometry and add as columns to the GeoDataFrame.
+            bounds = gdf.geometry.bounds
+            gdf["xmin"] = bounds.minx.astype("float32")
+            gdf["ymin"] = bounds.miny.astype("float32")
+            gdf["xmax"] = bounds.maxx.astype("float32")
+            gdf["ymax"] = bounds.maxy.astype("float32")
+            gdf = gdf.sort_values(["xmin", "ymin"])
+
+            output_path = os.path.join(output_folder, f"{os.path.splitext(os.path.basename(input_data))[0]}.parquet")
+            gdf.to_parquet(output_path, index=None, compression="zstd")
+        except (pyogrio.errors.DataSourceError, pyogrio.errors.DataLayerError) as e:
+            raise DataAdapterError(str(e))
+        return output_path
+    else:
+        return input_data
 
 

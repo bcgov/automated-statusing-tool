@@ -28,6 +28,9 @@ node_modules/
 
 # ast_engine
 
+# Registry 
+*.yaml 
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
@@ -251,7 +254,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Resulty things ??
-.xsl
-.xslx 
-.json
-.db
+*.xsl
+*.xslx 
+results/*.json
+

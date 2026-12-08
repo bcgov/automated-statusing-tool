@@ -37,6 +37,7 @@ import geopandas as gpd
 
 from .aoi import AreaOfInterest
 from .data_adapters.base import BaseSpatialAdapter
+from .data_adapters.exceptions import DataConnectionError
 from .data_adapters.file.adapter import FileSpatialAdapter
 from .data_adapters.duckdb.adapter import DuckDBAdapter, DuckDBConfig
 from .data_adapters.oracle import OracleAdapter, OracleConnection
@@ -56,9 +57,8 @@ NEAREST = "nearest"
 ADJACENCY = "adjacency"
 
 # Source types, from the registry data_adapter value (lower-cased).
-ORACLE = "oracle"
-FILE = "file"
-DUCKDB_GEOPARQUET = "duckdb_geoparquet"
+ORACLE = "ORACLE"
+FILE = "FILE"
 
 
 @dataclass
@@ -152,7 +152,7 @@ def _task_from_dataset(dataset: Any, source_registry: Optional[str]) -> Analysis
     return AnalysisTask(
         dataset_id=str(dataset.id),
         dataset_name=dataset.name,
-        source_type=dataset.data_adapter,
+        source_type=str(dataset.data_adapter),
         datasource=dataset.datasource,
         operator=op.type,
         geom_type=(str(dataset.geometry_type).lower() or None) if dataset.geometry_type else None,
@@ -318,6 +318,9 @@ def _run_one_task(
             status=outcome.status,
             parts=outcome.parts,
         )
+    except DataConnectionError:
+        # The connection is gone, so every later dataset would fail the same way: stop the run.
+        raise
     except Exception as exc:
         elapsed = time.perf_counter() - start
         timings.append((task.dataset_name, elapsed))

@@ -2,7 +2,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from enum import Enum
 from typing import Literal, Any, Dict, Optional
 from dataclasses import dataclass, field
+from datetime import datetime, UTC
 import yaml
+import geopandas as gpd
 
 
 class Regions(str, Enum): 
@@ -71,10 +73,12 @@ class AOIOptions(BaseModel):
 
 
 class CreateJob(BaseModel):
+    job_id: str
+    aoi_id: str
     name: str
     email: str
     region: Regions | str
-    source: Literal["1", "2"]
+    source: Literal[1, 2]
     crown_file_number: str | None = None
     disposition_number: str | None = None
     parcel_number: str | None = None
@@ -82,20 +86,14 @@ class CreateJob(BaseModel):
     export_overlap_results: bool = False
     aoi_options: AOIOptions = Field(default_factory=AOIOptions)
     status: JobStatus = JobStatus.QUEUED
+    aoi: dict[str, Any] | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    error: str | None = None
 
 
 class JobQueueItem(BaseModel):
     job_id: str
-    name: str
-    email: str
-    region: str
-    source: Literal["1", "2"]
-    aoi_options: AOIOptions = Field(default_factory=AOIOptions)
-    status: JobStatus = JobStatus.QUEUED
 
-class JobPayload(BaseModel):
-    job: CreateJob
-    item: JobQueueItem
 
 @dataclass
 class ArtifactRecord:
