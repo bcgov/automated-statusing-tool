@@ -21,9 +21,12 @@ from ast_engine.tests.helpers.aoi_geometry import (
 
 from ast_engine.core.aoi.exceptions import (
     AOIBuildError,
+    root_cause
+)
+
+from ast_engine.utils.exceptions import (
     DataCRSError,
     SpatialGeometryError,
-    root_cause
 )
 
 pytestmark = pytest.mark.unit
@@ -51,7 +54,7 @@ def test_builder_handles_overlapping_polygons_with_full_union(
     assert not result.normalization_report.overlaps_present_after_policy
 
 
-def test_builder_splits_multipolygon_into_parts(aoi_builder):
+def test_builder_retains_default_multipolygon_in_parts_builder_by_default(aoi_builder):
     """Test that the AOIBuilder can handle a multipolygon by splitting it into separate parts."""
     request = build_aoi_request(
         spec=full_union_request(),
@@ -61,8 +64,8 @@ def test_builder_splits_multipolygon_into_parts(aoi_builder):
     result = aoi_builder.build_from_request(request)
 
     assert_successful_aoi_build(result)
-    assert result.aoi.part_count == 2
-    assert len(result.aoi.parts) == 2
+    assert result.aoi.part_count == 1
+    assert len(result.aoi.parts) == 1
 
 
 def test_builder_returns_invalid_result_when_validation_reports_errors(

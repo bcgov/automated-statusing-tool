@@ -106,7 +106,7 @@ def test_a_job_without_aoi_options_gets_the_defaults():
         ({"dissolve_fields": ["BLOCK"]}, "only be used with dissolve_mode 'by_fields'"),
         ({"dissolve_mode": "by_fields", "dissolve_fields": ["BLOCK", " BLOCK "]}, "same field twice"),
         ({"dissolve_mode": "dissolve_everything"}, "dissolve_mode"),
-        ({"part_policy": "exploded"}, "not available yet"),
+        ({"part_policy": "ka-boom"}, "Input should be 'multi_part' or 'exploded'"),
         ({"group_by": "BLOCK"}, "group_by"),
     ],
 )
@@ -166,14 +166,18 @@ def test_overlapping_parts_fail_the_job_unless_overlaps_are_allowed():
     assert allowed.status == JobStatus.COMPLETED
 
 
-def test_a_sliver_piece_fails_the_job_with_the_reason():
-    # A 20 m x 20 m piece is 0.04 ha, under the 0.1 ha sliver limit.
-    with_sliver = [({"BLOCK": "A"}, _cell(0)), ({"BLOCK": "B"}, _cell(1, size=20.0))]
+# TODO: The sliver test is disabled because the AOIBuilder no longer rejects slivers.
+# It is now up to the analysis to decide if a part is too small to analyze. Kept in for
+# reference once validation is reintroduced. Modifications may be required.
 
-    job = run_worker(_job(with_sliver))
+# def test_a_sliver_piece_fails_the_job_with_the_reason():
+#     # A 20 m x 20 m piece is 0.04 ha, under the 0.1 ha sliver limit.
+#     with_sliver = [({"BLOCK": "A"}, _cell(0)), ({"BLOCK": "B"}, _cell(1, size=20.0))]
 
-    assert job.status == JobStatus.FAILED
-    assert "sliver" in job.error
+#     job = run_worker(_job(with_sliver))
+
+#     assert job.status == JobStatus.FAILED
+#     assert "sliver" in job.error
 
 
 def test_a_rejected_aoi_never_opens_bcgw(monkeypatch, connections):

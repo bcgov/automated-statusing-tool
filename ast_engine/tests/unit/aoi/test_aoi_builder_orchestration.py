@@ -5,6 +5,9 @@ from unittest.mock import Mock, create_autospec
 
 import pytest
 
+from ast_engine.utils.exceptions import (
+    SpatialGeometryError,
+)
 import ast_engine.core.aoi.aoi_builder as builder_module
 from ast_engine.core.aoi.aoi_builder import AOIBuilder
 from ast_engine.core.aoi.exceptions import (
@@ -13,7 +16,6 @@ from ast_engine.core.aoi.exceptions import (
     AOINormalizationError,
     AOIPartBuildError,
     AOIValidationError,
-    SpatialGeometryError,
 )
 from ast_engine.core.aoi.inspector import AOIInspector
 from ast_engine.core.aoi.models import (
@@ -103,7 +105,6 @@ def builder_case() -> _BuilderCase:
     )
     normalized = NormalizedAOI(gdf=normalized_gdf, report=report)
 
-    # Explicit cached metadata: no AOIPart.from_gdf() or part-builder setup.
     parts = (
         AOIPart(
             part_id="watershed_17_part_0001",
@@ -195,9 +196,10 @@ def test_builder_passes_stage_outputs_forward_and_assembles_the_result(builder_c
     build_parts = case.stages["part_building"]
     build_parts.assert_called_once()
     args = build_parts.call_args.kwargs
-    assert set(args) == {"aoi_id", "gdf"}
+    assert set(args) == {"aoi_id", "gdf", "part_policy"}
     assert args["aoi_id"] == case.request.spec.aoi_id
     assert args["gdf"] is case.normalized.gdf
+    assert args["part_policy"] == case.request.spec.part_policy
 
     inspect = case.stages["inspection"]
     inspect.assert_called_once()
