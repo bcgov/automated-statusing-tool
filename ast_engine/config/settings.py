@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     results_s3_key: SecretStr | None = None
     results_s3_bucket: str | None = None
     results_prefix: str = "ast-results"
+    registry_prefix: str = "app-data/registry"
 
     # redis
     job_queue: str = "ast_job_queue"

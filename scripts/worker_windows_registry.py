@@ -115,7 +115,6 @@ def main() -> None:
         # Ensure pathing is correct for host OS
         for dataset in datasets:
             dataset["datasource"] = utils.path_translate(dataset["datasource"], path_lookup)
-            # dataset["datasource"] = utils.parquet_creator(dataset["datasource"], r"\\spatialfiles.bcgov\work\srm\gss\projects\gr_2026_332_AST_OpenSource\work\registry\parquet")
         # A dataset that cannot be built is skipped and the build carries on - a
         # couple of bad rows should not cost you the rest of the spreadsheet. Every
         # one that is skipped is collected here and written into the registry under
@@ -129,8 +128,8 @@ def main() -> None:
                 print(dataset)
                 try:
                     dataset.datasource = utils.parquet_creator(dataset.datasource, r"\\spatialfiles.bcgov\work\srm\gss\projects\gr_2026_332_AST_OpenSource\work\registry\parquet")
-                    enriched = enrichment.Enrich(dataset, connection=conn, cursor=cursor,duckdb_config=DuckDBConfig())
-                    # enriched["datasource"] = utils.parquet_creator(dataset["datasource"], f"{dataset['datasource']}_output.parquet")
+                    dataset.datasource = utils.upload_to_s3(file_path=dataset.datasource, bucket=settings.results_s3_bucket, object_prefix=settings.registry_prefix)
+                    enriched = enrichment.Enrich(dataset, connection=conn, cursor=cursor,duckdb_config=DuckDBConfig(s3_endpoint_url=settings.results_s3_endpoint_url, s3_access_key=settings.results_s3_access_id, s3_secret_key=settings.results_s3_key))
                     enriched.enrich()
                     base_datasets_list.append(enriched.build())
                 except (DataAdapterError) as e:

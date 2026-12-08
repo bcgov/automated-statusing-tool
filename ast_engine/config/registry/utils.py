@@ -30,6 +30,47 @@ def get_credentials() -> tuple[str, str, str]:
         sys.exit("Missing BCGW credentials; aborting.")
     return user, password, host
 
+def upload_to_s3(
+    file_path: str | Path,
+    bucket: str | None = None,
+    access_id: str | None = None,
+    access_key: str | None = None,
+    endpoint_url: str | None = None,
+    object_key: str | None = None,
+    object_prefix: str | None = None,
+) -> str:
+    '''Upload a local file and return its s3:// bucket/key URI.'''
+    import boto3
+
+    path = Path(file_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"File to upload does not exist: {path}")
+
+    endpoint_url = endpoint_url or settings.results_s3_endpoint_url
+    if not endpoint_url:
+        raise ValueError("An S3 endpoint URL is required (endpoint_url or RESULTS_S3_ENDPOINT_URL).")
+
+    bucket = bucket or settings.results_s3_bucket
+    if not bucket:
+        raise ValueError("An S3 bucket is required (bucket or RESULTS_S3_BUCKET).")
+
+    key = object_key if object_key is not None else path.name
+    if object_prefix:
+        key = f"{object_prefix.rstrip('/')}/{key}"
+    if not key or key.startswith("/"):
+        raise ValueError("object_key must be a non-empty relative S3 key.")
+
+    secret = access_key or (settings.results_s3_key.get_secret_value() if settings.results_s3_key else None)
+    client = boto3.client(
+        "s3",
+        aws_access_key_id=access_id or settings.results_s3_access_id,
+        aws_secret_access_key=secret,
+        endpoint_url=endpoint_url or settings.results_s3_endpoint_url,
+        use_ssl=settings.s3_use_ssl,
+    )
+    client.upload_file(Filename=str(path), Bucket=bucket, Key=key)
+    return f"s3://{bucket}/{key}"
+
 def load_yaml(file_path: Path, os_name:str|None = None) -> Registry:
     from os import name
     logger.debug(f"Loading YAML file {file_path}")
@@ -302,7 +343,7 @@ def parquet_creator(input_data, output_folder):
                 gdf = gpd.read_file(input_data)
             gdf = gdf.to_crs(epsg=3005)
             output_path = os.path.join(output_folder, f"{os.path.splitext(os.path.basename(input_data))[0]}.parquet")
-            gdf.to_parquet(output_path)
+            gdf.to_parquet(output_path, compression="zstd")
         except (pyogrio.errors.DataSourceError, pyogrio.errors.DataLayerError) as e:
             raise DataAdapterError(str(e))
         return output_path
