@@ -4,27 +4,27 @@ from dataclasses import dataclass, field
 from typing import Literal, Any, cast, get_args
 from pyproj import CRS
 import geopandas as gpd
+from pyproj import CRS
 from shapely.geometry.base import BaseGeometry
 
-from .exceptions import AOIRequestError, DataCRSError, SpatialDataError, SpatialGeometryError, AOIPartBuildError
-from .utils import count_vertices, has_m, has_z
+from shared_models.models import DissolveMode, PartPolicy
+from ast_engine.utils.exceptions import (
+    DataCRSError,
+    SpatialDataError,
+    SpatialGeometryError,
+)
+
 from .constants import DEFAULT_CRS
+from .exceptions import (
+    AOIPartBuildError,
+    AOIRequestError,
+)
+from .utils import count_vertices, has_m, has_z
 
 
 # ============================================================
 # AOI Request model
 # ============================================================
-
-DissolveMode = Literal[
-    "full_union",
-    "by_fields",
-    "preserve_features",
-]
-
-SUPPORTED_DISSOLVE_MODES: frozenset[str] = frozenset(
-    get_args(DissolveMode)
-)
-
 
 @dataclass(frozen=True)
 class AOIRequest:
@@ -35,6 +35,7 @@ class AOIRequest:
     dissolve_mode: DissolveMode = "full_union"
     dissolve_fields: tuple[str, ...] = field(default_factory=tuple)
     allow_overlaps: bool = False
+    part_policy: PartPolicy = "multi_part"
 
     _target_crs_obj: CRS = field(
         init=False,
@@ -42,6 +43,7 @@ class AOIRequest:
         compare=False,
     )
 
+    # TODO: validate part_policy argument.
     def __post_init__(self) -> None:
         if not isinstance(self.aoi_id, str):
             raise AOIRequestError(
@@ -77,8 +79,14 @@ class AOIRequest:
             )
 
         if not isinstance(self.allow_overlaps, bool):
+            raise AOIRequestError("AOIRequest.allow_overlaps must be a boolean.")
+
+        allowed_policies = get_args(PartPolicy)
+
+        if self.part_policy not in allowed_policies:
             raise AOIRequestError(
-                "AOIRequest.allow_overlaps must be a boolean."
+                f"Unsupported AOIRequest.part_policy: {self.part_policy!r}. "
+                f"Expected one of: {', '.join(allowed_policies)}."
             )
 
         # Normalize values.
@@ -101,11 +109,11 @@ class AOIRequest:
                 "AOIRequest.name cannot be empty."
             )
 
-        if dissolve_mode not in SUPPORTED_DISSOLVE_MODES:
+        if dissolve_mode not in get_args(DissolveMode):
             raise AOIRequestError(
                 f"Unsupported AOIRequest.dissolve_mode: "
                 f"{self.dissolve_mode!r}. Expected one of: "
-                f"{sorted(SUPPORTED_DISSOLVE_MODES)}."
+                f"{sorted(DissolveMode)}."
             )
 
         if dissolve_mode == "by_fields" and not dissolve_fields:
@@ -137,7 +145,7 @@ class AOIRequest:
                 "AOIRequest.target_crs must be projected. "
                 f"Received: {self.target_crs!r}."
             )
-        
+
         if not crs.axis_info[0].unit_name in {
                 "metre",
                 "meter",
@@ -172,7 +180,7 @@ class AOIRequest:
     @property
     def is_projected(self) -> bool:
         return self.target_crs_obj.is_projected
-    
+
 
 @dataclass(frozen=True)
 class AOIBuildRequest:
@@ -207,7 +215,6 @@ class AreaOfInterest:
     properties: AOIProperties
     parts: tuple[AOIPart, ...] = field(default_factory=tuple)
 
-
     def __post_init__(self) -> None:
         if self.gdf.crs is None:
             raise DataCRSError(f"AOI {self.aoi_id} has no CRS defined")
@@ -224,15 +231,15 @@ class AreaOfInterest:
     @property
     def footprint_area_ha(self) -> float:
         return self.properties.footprint_area_ha
-    
+
     @property
     def parts_area_ha(self) -> float:
         return self.properties.parts_area_ha
-    
+
     @property
     def part_count(self) -> int:
         return self.properties.part_count
-    
+
 
 @dataclass(frozen=True)
 class AOIProperties:

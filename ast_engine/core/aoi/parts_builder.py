@@ -5,20 +5,23 @@ import logging
 import geopandas as gpd
 import pandas as pd
 from pandas.api.types import is_integer_dtype
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, MultiPolygon
 
-from .exceptions import (
-    AOIPartBuildError,
-    SpatialDataError,
+from ast_engine.utils.spatial_checks import  check_polygon_frame
+from ast_engine.utils.exceptions import (
     DataCRSError,
+    SpatialDataError,
     SpatialGeometryError,
 )
+from .exceptions import (
+    AOIPartBuildError,
+)
 from .models import AOIPart
-from .utils import check_gdf
+from .constants import SOURCE_ROW_COLUMN
+
+from shared_models.models import PartPolicy
 
 logger = logging.getLogger(__name__)
-
-_SOURCE_ROW_COLUMN = "__aoi_source_row"
 
 class AOIPartBuilder:
     """
@@ -36,6 +39,7 @@ class AOIPartBuilder:
         *,
         aoi_id: str,
         gdf: gpd.GeoDataFrame,
+        part_policy: PartPolicy = "multi_part",
     ) -> tuple[AOIPart, ...]:
         """
         Build AOIPart objects from a normalized AOI GeoDataFrame.
@@ -47,22 +51,22 @@ class AOIPartBuilder:
         try:
             # Run check in strict mode to ensure the normalized AOI is ready for part building.
             # Will fail if the normalized AOI is missing a CRS, has null/empty geometry, or has non-polygon geometry.
-            check_gdf(
+            self._check_input_gdf(
                 gdf,
-                req_projected_crs=True,
-                strict=True,
-                context="Normalized AOI for part building",
+                aoi_id=aoi_id
             )
 
-            exploded = self._explode_to_singleparts(
-                gdf,
-                aoi_id=aoi_id,
-            )
+            rows = gdf.copy()
+            rows[SOURCE_ROW_COLUMN] = rows.index
 
-            parts = self._build_parts_from_exploded(
-                exploded,
-                aoi_id=aoi_id,
-            )
+            if part_policy == "exploded":
+                column_order = rows.columns
+                rows = rows.explode(ignore_index=True)
+                rows = rows.loc[:, column_order]
+            elif part_policy != "multi_part":
+                raise AOIPartBuildError(f"Unsupported part policy: {part_policy!r}.")
+
+            parts = self._build_parts_from_rows(rows, aoi_id=aoi_id, part_policy=part_policy)
 
             logger.debug(
                 "AOI parts summary | aoi_id=%s | part_count=%s | total_area_ha=%.4f | "
@@ -89,20 +93,22 @@ class AOIPartBuilder:
                 f"AOI part building failed for {aoi_id!r}: {exc}"
             ) from exc
 
-    def _explode_to_singleparts(
+    def _check_input_gdf(
         self,
         gdf: gpd.GeoDataFrame,
         *,
         aoi_id: str,
-    ) -> gpd.GeoDataFrame:
-        """
-        Explode normalized polygonal AOI geometry into singlepart rows.
-        Retain the ogiginal AOI ID and row index in the exploded GeoDataFrame for traceability.
-        """
-        if _SOURCE_ROW_COLUMN in gdf.columns:
+    ) -> None:
+        check_polygon_frame(
+            gdf,
+            label="Normalized AOI for parts building",
+            require_metric=True
+        )
+
+        if SOURCE_ROW_COLUMN in gdf.columns:
             raise SpatialDataError(
                 f"AOI {aoi_id!r} contains reserved column "
-                f"{_SOURCE_ROW_COLUMN!r}."
+                f"{SOURCE_ROW_COLUMN!r}."
             )
         
         index = gdf.index
@@ -116,28 +122,18 @@ class AOIPartBuilder:
                 "zero-based integer index."
             )
 
-        source = gdf.copy()
-        source[_SOURCE_ROW_COLUMN] = source.index
-        exploded = source.explode(ignore_index=True)
-
-        if exploded.empty:
-            raise SpatialGeometryError(
-                f"AOI {aoi_id!r} produced no parts after explode."
-            )
-
-        return exploded
-
-    def _build_parts_from_exploded(
+    def _build_parts_from_rows(
         self,
-        exploded: gpd.GeoDataFrame,
+        rows: gpd.GeoDataFrame,
         *,
         aoi_id: str,
+        part_policy: PartPolicy,
     ) -> tuple[AOIPart, ...]:
         parts: list[AOIPart] = []
         
-        geometry_column = exploded.geometry.name
+        geometry_column = rows.geometry.name
 
-        for row_index, row in exploded.iterrows():
+        for row_index, row in rows.iterrows():
             part_index = int(row_index) + 1
             part_id = f"{aoi_id}_part_{part_index:04d}"
 
@@ -146,14 +142,11 @@ class AOIPartBuilder:
             self._check_part_geometry(
                 geom,
                 part_id=part_id,
+                part_policy=part_policy,
             )
 
-            source_row = int(row[_SOURCE_ROW_COLUMN])
-
-            part_gdf = self._single_part_gdf(
-                exploded,
-                row_index=int(row_index),
-            ).drop(columns=[_SOURCE_ROW_COLUMN])
+            source_row = int(row[SOURCE_ROW_COLUMN])
+            part_gdf = rows.iloc[[int(row_index)]].drop(columns=[SOURCE_ROW_COLUMN])
 
             part = AOIPart.from_gdf(
                 parent_aoi_id=aoi_id,
@@ -172,31 +165,26 @@ class AOIPartBuilder:
 
         return tuple(parts)
 
-    def _check_part_geometry(
-        self,
-        geom,
-        *,
-        part_id: str,
-    ) -> None:
+    def _check_part_geometry(self, geom, *, part_id: str, part_policy: PartPolicy) -> None:
         if geom is None or geom.is_empty:
+            raise SpatialGeometryError(f"AOI part {part_id!r} has null or empty geometry.")
+
+        if not isinstance(geom, (Polygon, MultiPolygon)):
             raise SpatialGeometryError(
-                f"AOI part {part_id!r} has null or empty geometry."
+                f"AOI part {part_id!r} must be polygonal; got {geom.geom_type!r}."
             )
 
-        if not isinstance(geom, Polygon):
+        if part_policy == "exploded" and not isinstance(geom, Polygon):
             raise SpatialGeometryError(
-                f"Expected exploded AOI part {part_id!r} to be Polygon. "
-                f"Got: {geom.geom_type!r}."
+                f"Exploded AOI part {part_id!r} must be a Polygon; got {geom.geom_type!r}."
             )
 
         if not geom.is_valid:
-            raise SpatialGeometryError(
-                f"AOI part {part_id!r} has invalid geometry."
-            )
+            raise SpatialGeometryError(f"AOI part {part_id!r} has invalid geometry.")
 
     def _single_part_gdf(
         self,
-        exploded: gpd.GeoDataFrame,
+        row: gpd.GeoDataFrame,
         *,
         row_index: int,
     ) -> gpd.GeoDataFrame:
@@ -205,10 +193,10 @@ class AOIPartBuilder:
 
         Preserves any non-geometry attributes from the exploded AOI.
         """
-        part_gdf = exploded.iloc[[row_index]].copy()
+        part_gdf = row.iloc[[row_index]].copy()
         part_gdf = part_gdf.set_geometry(
-            exploded.geometry.name,
-            crs=exploded.crs,
+            row.geometry.name,
+            crs=row.crs,
         )
 
         return part_gdf.reset_index(drop=True)

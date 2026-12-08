@@ -44,10 +44,19 @@ class AOIBuilder:
         self.validator = validator if validator is not None else AOIValidator()
         self.part_builder = part_builder if part_builder is not None else AOIPartBuilder()
 
+        logger.info(
+            "AOIBuilder initialized | normalizer=%s | inspector=%s | "
+            "validator=%s | part_builder=%s",
+            type(self.normalizer).__name__,
+            type(self.inspector).__name__,
+            type(self.validator).__name__,
+            type(self.part_builder).__name__,
+        )
+
     def build_from_request(
         self,
         request: AOIBuildRequest,
-    ) -> AOIBuildResult:
+        ) -> AOIBuildResult:
         """Build an AreaOfInterest from a raw AOI build request."""
         spec = request.spec
 
@@ -71,6 +80,7 @@ class AOIBuilder:
             operation=self.part_builder.build_parts,
             aoi_id=spec.aoi_id,
             gdf=normalized.gdf,
+            part_policy=spec.part_policy,
         )
 
         properties = self._run_stage(
@@ -185,7 +195,7 @@ class AOIBuilder:
 
         if validation.has_errors:
             logger.warning(
-                "AOI validation completed with errors | "
+                "AOI validation completed with ERRORS | "
                 "aoi_id=%s | errors=%s | warnings=%s | infos=%s",
                 aoi.aoi_id,
                 len(validation.errors),
@@ -195,7 +205,7 @@ class AOIBuilder:
 
         elif validation.has_warnings:
             logger.info(
-                "AOI validation completed with warnings | "
+                "AOI validation completed with WARNINGS | "
                 "aoi_id=%s | warnings=%s | infos=%s",
                 aoi.aoi_id,
                 len(validation.warnings),
@@ -204,7 +214,7 @@ class AOIBuilder:
 
         else:
             logger.info(
-                "AOI validation passed | aoi_id=%s | infos=%s",
+                "AOI validation PASSED | aoi_id=%s | infos=%s",
                 aoi.aoi_id,
                 len(validation.infos),
             )

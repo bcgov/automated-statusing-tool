@@ -16,6 +16,7 @@ def make_aoi_request(
     dissolve_mode: str = "full_union",
     dissolve_fields: tuple[str, ...] = (),
     allow_overlaps: bool = False,
+    part_policy: str = "multi_part",
     **overrides: Any,
 ) -> AOIRequest:
     """
@@ -31,6 +32,7 @@ def make_aoi_request(
         "dissolve_mode": dissolve_mode,
         "dissolve_fields": dissolve_fields,
         "allow_overlaps": allow_overlaps,
+        "part_policy": part_policy,
     }
 
     values.update(overrides)
