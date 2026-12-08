@@ -127,8 +127,10 @@ def main() -> None:
             for dataset in hydrated:
                 print(dataset)
                 try:
-                    dataset.datasource = utils.parquet_creator(dataset.datasource, r"\\spatialfiles.bcgov\work\srm\gss\projects\gr_2026_332_AST_OpenSource\work\registry\parquet")
-                    dataset.datasource = utils.upload_to_s3(file_path=dataset.datasource, bucket=settings.results_s3_bucket, object_prefix=settings.registry_prefix)
+                    GEO_EXTENSIONS = (".gdb", ".gpkg", ".shp", ".geojson", ".kml", ".kmz")
+                    if "/" in dataset.datasource or "\\" in dataset.datasource or dataset.datasource.lower().endswith(GEO_EXTENSIONS):
+                        dataset.datasource = utils.parquet_creator(dataset.datasource, settings.registry_parquet_path)
+                        dataset.datasource = utils.upload_to_s3(file_path=dataset.datasource, bucket=settings.results_s3_bucket, object_prefix=settings.registry_prefix)
                     enriched = enrichment.Enrich(dataset, connection=conn, cursor=cursor,duckdb_config=DuckDBConfig(s3_endpoint_url=settings.results_s3_endpoint_url, s3_access_key=settings.results_s3_access_id, s3_secret_key=settings.results_s3_key))
                     enriched.enrich()
                     base_datasets_list.append(enriched.build())

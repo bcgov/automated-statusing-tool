@@ -342,8 +342,16 @@ def parquet_creator(input_data, output_folder):
             else:
                 gdf = gpd.read_file(input_data)
             gdf = gdf.to_crs(epsg=3005)
+            # Calculate the bounding box for each geometry and add as columns to the GeoDataFrame.
+            bounds = gdf.geometry.bounds
+            gdf["xmin"] = bounds.minx.astype("float32")
+            gdf["ymin"] = bounds.miny.astype("float32")
+            gdf["xmax"] = bounds.maxx.astype("float32")
+            gdf["ymax"] = bounds.maxy.astype("float32")
+            gdf = gdf.sort_values(["xmin", "ymin"])
+
             output_path = os.path.join(output_folder, f"{os.path.splitext(os.path.basename(input_data))[0]}.parquet")
-            gdf.to_parquet(output_path, compression="zstd")
+            gdf.to_parquet(output_path, index=None, compression="zstd")
         except (pyogrio.errors.DataSourceError, pyogrio.errors.DataLayerError) as e:
             raise DataAdapterError(str(e))
         return output_path

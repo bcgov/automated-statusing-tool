@@ -28,6 +28,7 @@ class Settings(BaseSettings):
 
     # Registry storage settings
     registry_spreadsheet_path: str | None = None
+    registry_parquet_path: str | None = None
     registry_output_path: str | None = None
 
     # retain spatial results
