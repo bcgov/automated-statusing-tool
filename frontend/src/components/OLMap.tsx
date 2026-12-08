@@ -38,6 +38,8 @@ import { COMMON_DATASET_GROUPS } from "../data/commonDatasets";
 // Default OpenLayers styling.
 import "ol/ol.css";
 
+import { apply } from "ol-mapbox-style";
+
 // Available basemap choices.
 type BasemapId = "street" | "satellite" | "bcgov" | "topographic";
 
@@ -71,7 +73,9 @@ const STREET_URL =
 const SATELLITE_URL =
   "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const BCGOV_URL =
-  "https://maps.gov.bc.ca/arcgis/rest/services/province/web_mercator_cache/MapServer/tile/{z}/{y}/{x}";
+  "https://tiles.arcgis.com/tiles/ubm4tcTYICKBpist/arcgis/rest/services/BC_BASEMAP_20240307/VectorTileServer";
+const BCGOV_VECTOR_STYLE_URL =
+  `${BCGOV_URL}/resources/styles/root.json`;
 const BCGOV_TOPOGRAPHIC_URL = "https://maps.gov.bc.ca/arcgis/rest/services/base/base/MapServer";
 
 // BC Open Maps web service (WFS) used to look up Tantalis shapes.
@@ -82,7 +86,6 @@ const TANTALIS_LAYER = "pub:WHSE_TANTALIS.TA_CROWN_TENURES_SVW";
 
 // Credits shown for the basemap tiles.
 const ESRI_ATTRIBUTION = "Tiles © Esri";
-const BCGOV_ATTRIBUTION = "Map data © Province of British Columbia";
 const BCGOV_TOPOGRAPHIC_ATTRIBUTION = "DataBC, Province of British Columbia";
 const TANTALIS_ATTRIBUTION = "Data from the Province of British Columbia";
 
@@ -492,9 +495,21 @@ const useSyncMapView = (
   }, [center, zoom, mapRef]);
 };
 
+// BC Government vector tile basemap.
+const bcgovVectorLayer = new LayerGroup();
+
+// Load the original BC Government vector tile style.
+void apply(
+  bcgovVectorLayer,
+  BCGOV_VECTOR_STYLE_URL
+).catch((error: unknown) => {
+  console.error("Could not load BC Government vector basemap:", error);
+});
+
 const useSyncBasemap = (
   mapRef: RefObject<Map | null>,
   topographicLayerRef: RefObject<ImageLayer<ImageArcGISRest> | null>,
+  vectorLayer: LayerGroup,
   selectedBasemap: BasemapId
 ): void => {
   useEffect(() => {
@@ -502,18 +517,18 @@ const useSyncBasemap = (
     const baseLayer = mapRef.current?.getLayers().item(0);
     if (!(baseLayer instanceof TileLayer)) return;
     const isTopographic = selectedBasemap === "topographic";
-    baseLayer.setVisible(!isTopographic);
+    const isBcgov = selectedBasemap === "bcgov";
+    baseLayer.setVisible(!isTopographic && !isBcgov);
+    vectorLayer.setVisible(isBcgov);
     topographicLayerRef.current?.setVisible(isTopographic);
-    if (isTopographic) return;
+    if (isTopographic || isBcgov) return;
 
     const basemap =
       selectedBasemap === "street"
         ? { url: STREET_URL, attribution: ESRI_ATTRIBUTION }
-        : selectedBasemap === "bcgov"
-          ? { url: BCGOV_URL, attribution: BCGOV_ATTRIBUTION }
-          : { url: SATELLITE_URL, attribution: ESRI_ATTRIBUTION };
+        : { url: SATELLITE_URL, attribution: ESRI_ATTRIBUTION };
     baseLayer.setSource(createBasemapSource(basemap.url, basemap.attribution));
-  }, [selectedBasemap, mapRef, topographicLayerRef]);
+  }, [selectedBasemap, mapRef, topographicLayerRef, vectorLayer]);
 };
 
 const useMapResize = (
@@ -693,10 +708,12 @@ const OLMap: FC<OLMapProps> = ({
       return;
     }
 
-    // Basemap layer. Starts on the BC Government map to match the selected option.
+    // Raster basemap layer, used for the Esri street and satellite options.
     const baseLayer = new TileLayer({
-      source: createBasemapSource(BCGOV_URL, BCGOV_ATTRIBUTION),
+      source: createBasemapSource(STREET_URL, ESRI_ATTRIBUTION),
+      visible: false,
     });
+    bcgovVectorLayer.setVisible(true);
     const topographicLayer = new ImageLayer({
       visible: false,
       source: createTopographicSource(),
@@ -729,7 +746,7 @@ const OLMap: FC<OLMapProps> = ({
 
     const map = new Map({
       target: mapContainerRef.current, // Draw the map inside our <div>
-      layers: [baseLayer, topographicLayer, ...mapLayerGroups],
+      layers: [baseLayer, bcgovVectorLayer, topographicLayer, ...mapLayerGroups],
       view: new View({ center: fromLonLat(center), zoom }),
       controls: [], // Hide the default OpenLayers buttons. We use our own.
     });
@@ -841,7 +858,7 @@ const OLMap: FC<OLMapProps> = ({
   useSyncMapView(mapRef, center, zoom);
 
   // 3. Switch between tile basemaps and the BC Government topographic service.
-  useSyncBasemap(mapRef, topographicLayerRef, selectedBasemap);
+  useSyncBasemap(mapRef, topographicLayerRef, bcgovVectorLayer, selectedBasemap);
 
   // 4. Resize the map whenever its container changes size (for example, when the layout shifts).
   useMapResize(mapContainerRef, mapRef);
