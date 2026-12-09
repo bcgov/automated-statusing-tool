@@ -343,7 +343,7 @@
         "visibility": "none"
       },
       "paint": {
-        "fill-color": "rgba(212,230,184,0.2)"
+        "fill-color": "rgba(212, 230, 184, 0.18)"
       }
     },
     {
@@ -537,7 +537,7 @@
       "minzoom": 5,
       "layout": {},
       "paint": {
-        "fill-color": "#C2D8CA"
+        "fill-color": "#D2E2D8"
       }
     },
     {
@@ -879,7 +879,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#668E78"
+        "line-color": "#4B6B63"
       }
     },
     {
