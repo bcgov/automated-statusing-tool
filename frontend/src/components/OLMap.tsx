@@ -75,7 +75,7 @@ const SATELLITE_URL =
 const BCGOV_URL =
   "https://tiles.arcgis.com/tiles/ubm4tcTYICKBpist/arcgis/rest/services/BC_BASEMAP_20240307/VectorTileServer";
 const BCGOV_VECTOR_STYLE_URL =
-  "/styles/bc-christmas-v2.json";
+  "/styles/bc-christmas-v3.json";
   //`${BCGOV_URL}/resources/styles/root.json`;
 const BCGOV_TOPOGRAPHIC_URL = "https://maps.gov.bc.ca/arcgis/rest/services/base/base/MapServer";
 

@@ -1,0 +1,220 @@
+{
+  "Cities Point": {
+    "x": 1055,
+    "y": 518,
+    "width": 33,
+    "height": 40,
+    "pixelRatio": 2,
+    "sdf": false
+  },
+  "FN Village (Former) Point": {
+    "x": 644,
+    "y": 292,
+    "width": 40,
+    "height": 40,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "FN Village Point": {
+    "x": 684,
+    "y": 292,
+    "width": 40,
+    "height": 40,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Historic Site Point": {
+    "x": 644,
+    "y": 332,
+    "width": 40,
+    "height": 40,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Hwy Sheild (BC)": {
+    "x": 985,
+    "y": 165,
+    "width": 110,
+    "height": 110,
+    "pixelRatio": 4,
+    "sdf": false
+  },
+  "Hwy Sheild (Canada)": {
+    "x": 985,
+    "y": 165,
+    "width": 110,
+    "height": 110,
+    "pixelRatio": 4,
+    "sdf": false
+  },
+  "Hwy Sheild (Hwy 1)": {
+    "x": 975,
+    "y": 0,
+    "width": 125,
+    "height": 150,
+    "pixelRatio": 4,
+    "sdf": false
+  },
+  "Hwy Sheild (Hwy 3)": {
+    "x": 790,
+    "y": 205,
+    "width": 130,
+    "height": 145,
+    "pixelRatio": 4,
+    "sdf": false
+  },
+  "Hwy Sheild (Hwy 5)": {
+    "x": 790,
+    "y": 560,
+    "width": 130,
+    "height": 300,
+    "pixelRatio": 4,
+    "sdf": false
+  },
+  "Hwy Sheild (US Interstate)": {
+    "x": 783,
+    "y": 371,
+    "width": 142,
+    "height": 135,
+    "pixelRatio": 4,
+    "sdf": false
+  },
+  "Hwy Sheild (USA)": {
+    "x": 10,
+    "y": 790,
+    "width": 120,
+    "height": 130,
+    "pixelRatio": 4,
+    "sdf": false
+  },
+  "Marine X (Large)": {
+    "x": 512,
+    "y": 0,
+    "width": 132,
+    "height": 132,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Marine X (Medium)": {
+    "x": 96,
+    "y": 512,
+    "width": 92,
+    "height": 92,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Marine X (Small)": {
+    "x": 644,
+    "y": 192,
+    "width": 52,
+    "height": 52,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Mountain Peaks Point": {
+    "x": 644,
+    "y": 244,
+    "width": 48,
+    "height": 48,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Parks Wrapping Fill": {
+    "x": 524,
+    "y": 782,
+    "width": 254,
+    "height": 146,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Rail Hatch": {
+    "x": 696,
+    "y": 224,
+    "width": 32,
+    "height": 16,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Skytrain Hatch (Canada Line)": {
+    "x": 684,
+    "y": 372,
+    "width": 32,
+    "height": 16,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Skytrain Hatch (Evergreen Line)": {
+    "x": 660,
+    "y": 388,
+    "width": 32,
+    "height": 16,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Skytrain Hatch (Expo Line)": {
+    "x": 692,
+    "y": 388,
+    "width": 32,
+    "height": 16,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Skytrain Hatch (Millennium Line)": {
+    "x": 644,
+    "y": 372,
+    "width": 40,
+    "height": 16,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Towns and Villages Point": {
+    "x": 684,
+    "y": 332,
+    "width": 40,
+    "height": 40,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Trail Overpass (FO)": {
+    "x": 716,
+    "y": 104,
+    "width": 16,
+    "height": 40,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Trail Overpass (OO)": {
+    "x": 716,
+    "y": 144,
+    "width": 16,
+    "height": 40,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Trail Overpass (TO)": {
+    "x": 644,
+    "y": 388,
+    "width": 16,
+    "height": 40,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Transparent Point": {
+    "x": 696,
+    "y": 192,
+    "width": 32,
+    "height": 32,
+    "pixelRatio": 1,
+    "sdf": false
+  },
+  "Wetlands Fill": {
+    "x": 0,
+    "y": 0,
+    "width": 512,
+    "height": 512,
+    "pixelRatio": 1,
+    "sdf": false
+  }
+
+  
+}
