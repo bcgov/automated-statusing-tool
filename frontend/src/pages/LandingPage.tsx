@@ -6,6 +6,8 @@ import OLMap from "../components/OLMap";
 import type { CriticalConflictsRequest, TantalisIdentifiers } from "../types/tantalis";
 import { LoginLogoutButton } from "../components/button-auth";
 import { useAuth } from "../auth/AuthContext";
+import Snowfall from "react-snowfall";
+
 
 // Only mounted once a user exists, so the initial state below always has their name and email.
 const AuthenticatedLanding = ({ user }: { user: User }) => {
@@ -48,6 +50,16 @@ const AuthenticatedLanding = ({ user }: { user: User }) => {
 
   return (
     <div className="landing-page">
+      <Snowfall
+        style={{
+          position: "fixed",
+          inset: 0,
+          width: "100vw",
+          height: "100vh",
+          zIndex: 9999,
+          pointerEvents: "none",
+        }}
+      />
       <ASTForm
         inputs={formInputs}
         onInputsChange={setFormInputs}
