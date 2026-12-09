@@ -51,6 +51,8 @@ const AuthenticatedLanding = ({ user }: { user: User }) => {
   return (
     <div className="landing-page">
       <Snowfall
+        color = "#b8e6ee"
+        radius = {[2.0, 5.0]}
         style={{
           position: "fixed",
           inset: 0,
