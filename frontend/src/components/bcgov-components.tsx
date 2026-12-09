@@ -8,7 +8,7 @@ import type { FC, FormEvent, RefObject } from "react";
 import { Footer } from "@bcgov/design-system-react-components";
 
 // The GeoBC logo shown in the top bar.
-import geobcLogo from "../assets/geobc_logo_white.png";
+import geobcLogo from "../assets/geobc_logo_christmas.png";
 
 // Colours and font shared by the top bar and the map footer bar. BC blue background with white text.
 const HEADER_BACKGROUND = "#013366";
