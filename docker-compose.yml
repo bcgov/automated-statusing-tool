@@ -52,7 +52,7 @@ services:
   valkey:
     # Ephemeral cache only.
     # No persistent storage required.
-    image: valkey/valkey:9.0-alpine
+    image: docker.io/valkey/valkey:9.0-alpine
     restart: unless-stopped
     ports:
       - "${REDIS_PORT}:${REDIS_PORT}"
@@ -73,7 +73,7 @@ services:
 
   # Object Storage infrastructure
   seaweedfs:
-    image: chrislusf/seaweedfs:latest
+    image: docker.io/chrislusf/seaweedfs:latest
     container_name: local-s3
     entrypoint: ""
     environment:
