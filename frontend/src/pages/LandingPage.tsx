@@ -7,10 +7,11 @@ import type { CriticalConflictsRequest, TantalisIdentifiers } from "../types/tan
 import { LoginLogoutButton } from "../components/button-auth";
 import { useAuth } from "../auth/AuthContext";
 import Snowfall from "react-snowfall";
-
+import { useChristmasMode } from "../app/ChristmasModeContext";
 
 // Only mounted once a user exists, so the initial state below always has their name and email.
 const AuthenticatedLanding = ({ user }: { user: User }) => {
+  const { christmasMode } = useChristmasMode();
   const idir_email = user.profile?.email ?? "";
   const idir_name = `${user.profile?.given_name ?? ""} ${user.profile?.family_name ?? ""}`.trim();
 
@@ -50,18 +51,20 @@ const AuthenticatedLanding = ({ user }: { user: User }) => {
 
   return (
     <div className="landing-page">
-      <Snowfall
-        color = "#b8e6ee"
-        radius = {[2.0, 5.0]}
-        style={{
-          position: "fixed",
-          inset: 0,
-          width: "100vw",
-          height: "100vh",
-          zIndex: 9999,
-          pointerEvents: "none",
-        }}
-      />
+      {christmasMode && (
+        <Snowfall
+          color="#b8e6ee"
+          radius={[2.0, 5.0]}
+          style={{
+            position: "fixed",
+            inset: 0,
+            width: "100vw",
+            height: "100vh",
+            zIndex: 9999,
+            pointerEvents: "none",
+          }}
+        />
+      )}
       <ASTForm
         inputs={formInputs}
         onInputsChange={setFormInputs}
@@ -77,6 +80,7 @@ const AuthenticatedLanding = ({ user }: { user: User }) => {
         userInfo={user}
       />
       <OLMap
+        christmasMode={christmasMode}
         onPolygonClick={handlePolygonClick}
         tantalisPreview={tantalisPreview}
         onShapeLoaded={setShapeLoaded}

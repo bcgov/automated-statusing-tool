@@ -5,6 +5,7 @@ import LandingPage from "./pages/LandingPage";
 import "./index.scss";
 import { AuthProvider } from "./auth/AuthContext";
 import Callback from './pages/Callback'; // Your OIDC callback page
+import { ChristmasModeProvider } from "./app/ChristmasModeContext";
 
 
 // createrRoot takes an HTML element
@@ -18,11 +19,13 @@ if (appElement) {
   ReactDOM.createRoot(appElement).render(
     <Router>
       <AuthProvider>
-        <AlertBannerComponent />
+        <ChristmasModeProvider>
+          <AlertBannerComponent />
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/callback" element={<Callback />} />
           </Routes>
+        </ChristmasModeProvider>
       </AuthProvider>
     </Router>
   );

@@ -7,8 +7,10 @@ import type { FC, FormEvent, RefObject } from "react";
 // Ready-made page pieces from the BC Government design system.
 import { Footer } from "@bcgov/design-system-react-components";
 
-// The GeoBC logo shown in the top bar.
-import geobcLogo from "../assets/geobc_logo_christmas.png";
+// GeoBC logos shown in the top bar.
+import geobcLogo from "../assets/geobc_logo.png";
+import christmasGeobcLogo from "../assets/geobc_logo_christmas.png";
+import { useChristmasMode } from "../app/ChristmasModeContext";
 
 // Colours and font shared by the top bar and the map footer bar. BC blue background with white text.
 const HEADER_BACKGROUND = "#013366";
@@ -307,6 +309,8 @@ const PROJECT_REPO_URL = "https://github.com/bcgov/automated-statusing-tool";
 // The top bar: one blue bar with the GeoBC logo and site title on the left
 // and the "in development" notice on the right.
 const AlertBannerComponent: FC = () => {
+  const { christmasMode, setChristmasMode } = useChristmasMode();
+
   return (
     <div
       className="bcgov-top-bar"
@@ -331,20 +335,24 @@ const AlertBannerComponent: FC = () => {
         title="Return home"
         style={{ display: "flex", alignItems: "flex-end", gap: 12, color: HEADER_TEXT, textDecoration: "none" }}
       >
-        <img src={geobcLogo} alt="GeoBC Logo" style={{ display: "block", height: 28, width: "auto" }} />
+        <img
+          src={christmasMode ? christmasGeobcLogo : geobcLogo}
+          alt="GeoBC Logo"
+          style={{ display: "block", height: 28, width: "auto" }}
+        />
         <span
           style={{
-            fontFamily: '"Times New Roman", Times, serif',
+            fontFamily: '"BC Sans", Arial, sans-serif',
             fontSize: "2.1rem",
             lineHeight: 0.8, // Keeps the title shorter than the logo, so the logo sets the bar height
             marginBottom: -2, // Nudges the text so its bottom lines up with the bottom of the logo
             fontWeight: 700,
-            fontVariant: "small-caps",
+            fontVariant: "",
             letterSpacing: "0.04em",
             color: HEADER_TEXT,
           }}
         >
-          Automated Status Tool
+          Geospatial Overlay Analysis Tool
         </span>
       </a>
 
@@ -358,8 +366,17 @@ const AlertBannerComponent: FC = () => {
           textAlign: "right",
           color: HEADER_TEXT,
         }}
-        > 
+      >
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, marginLeft: 12, marginRight: 12 }}>
+          <input
+            type="checkbox"
+            checked={christmasMode}
+            onChange={(e) => setChristmasMode(e.target.checked)}
+          />
+          🎄 Christmas Mode
+        </label>
         {ALERT_MESSAGE}{" "}
+
         <a
           href={PROJECT_REPO_URL}
           target="_blank"

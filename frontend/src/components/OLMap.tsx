@@ -45,6 +45,7 @@ type BasemapId = "street" | "satellite" | "bcgov" | "topographic";
 
 // Everything LandingPage can pass into this map. The ? means the value is optional.
 interface OLMapProps {
+  christmasMode: boolean;
   // Starting point as [longitude, latitude].
   center?: [number, number];
   // Starting zoom level. Bigger number = closer in.
@@ -74,9 +75,8 @@ const SATELLITE_URL =
   "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const BCGOV_URL =
   "https://tiles.arcgis.com/tiles/ubm4tcTYICKBpist/arcgis/rest/services/BC_BASEMAP_20240307/VectorTileServer";
-const BCGOV_VECTOR_STYLE_URL =
-  "/styles/bc-christmas-v3.json";
-  //`${BCGOV_URL}/resources/styles/root.json`;
+const BCGOV_VECTOR_STYLE_URL = `${BCGOV_URL}/resources/styles/root.json`;
+const BCGOV_CHRISTMAS_VECTOR_STYLE_URL = "/styles/bc-christmas-v3.json";
 const BCGOV_TOPOGRAPHIC_URL = "https://maps.gov.bc.ca/arcgis/rest/services/base/base/MapServer";
 
 // BC Open Maps web service (WFS) used to look up Tantalis shapes.
@@ -498,20 +498,23 @@ const useSyncMapView = (
 
 // BC Government vector tile basemap.
 const bcgovVectorLayer = new LayerGroup();
+const bcgovChristmasVectorLayer = new LayerGroup({ visible: false });
 
-// Load the original BC Government vector tile style.
-void apply(
-  bcgovVectorLayer,
-  BCGOV_VECTOR_STYLE_URL
-).catch((error: unknown) => {
+// Prepare both BC Government styles once; Christmas mode only switches layer visibility.
+void apply(bcgovVectorLayer, BCGOV_VECTOR_STYLE_URL).catch((error: unknown) => {
   console.error("Could not load BC Government vector basemap:", error);
+});
+void apply(bcgovChristmasVectorLayer, BCGOV_CHRISTMAS_VECTOR_STYLE_URL).catch((error: unknown) => {
+  console.error("Could not load BC Government Christmas basemap:", error);
 });
 
 const useSyncBasemap = (
   mapRef: RefObject<Map | null>,
   topographicLayerRef: RefObject<ImageLayer<ImageArcGISRest> | null>,
   vectorLayer: LayerGroup,
-  selectedBasemap: BasemapId
+  christmasVectorLayer: LayerGroup,
+  selectedBasemap: BasemapId,
+  christmasMode: boolean
 ): void => {
   useEffect(() => {
     // Swapping external tile sources is explicit and independently testable.
@@ -520,7 +523,8 @@ const useSyncBasemap = (
     const isTopographic = selectedBasemap === "topographic";
     const isBcgov = selectedBasemap === "bcgov";
     baseLayer.setVisible(!isTopographic && !isBcgov);
-    vectorLayer.setVisible(isBcgov);
+    vectorLayer.setVisible(isBcgov && !christmasMode);
+    christmasVectorLayer.setVisible(isBcgov && christmasMode);
     topographicLayerRef.current?.setVisible(isTopographic);
     if (isTopographic || isBcgov) return;
 
@@ -529,7 +533,7 @@ const useSyncBasemap = (
         ? { url: STREET_URL, attribution: ESRI_ATTRIBUTION }
         : { url: SATELLITE_URL, attribution: ESRI_ATTRIBUTION };
     baseLayer.setSource(createBasemapSource(basemap.url, basemap.attribution));
-  }, [selectedBasemap, mapRef, topographicLayerRef, vectorLayer]);
+  }, [selectedBasemap, christmasMode, mapRef, topographicLayerRef, vectorLayer, christmasVectorLayer]);
 };
 
 const useMapResize = (
@@ -568,6 +572,7 @@ const OLMap: FC<OLMapProps> = ({
   criticalConflictsRequest,
   isCriticalConflictsOpen,
   onCloseCriticalConflicts,
+  christmasMode,
 }) => {
   // The <div> the map is drawn inside.
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -715,6 +720,7 @@ const OLMap: FC<OLMapProps> = ({
       visible: false,
     });
     bcgovVectorLayer.setVisible(true);
+    bcgovChristmasVectorLayer.setVisible(false);
     const topographicLayer = new ImageLayer({
       visible: false,
       source: createTopographicSource(),
@@ -747,7 +753,7 @@ const OLMap: FC<OLMapProps> = ({
 
     const map = new Map({
       target: mapContainerRef.current, // Draw the map inside our <div>
-      layers: [baseLayer, bcgovVectorLayer, topographicLayer, ...mapLayerGroups],
+      layers: [baseLayer, bcgovVectorLayer, bcgovChristmasVectorLayer, topographicLayer, ...mapLayerGroups],
       view: new View({ center: fromLonLat(center), zoom }),
       controls: [], // Hide the default OpenLayers buttons. We use our own.
     });
@@ -859,7 +865,14 @@ const OLMap: FC<OLMapProps> = ({
   useSyncMapView(mapRef, center, zoom);
 
   // 3. Switch between tile basemaps and the BC Government topographic service.
-  useSyncBasemap(mapRef, topographicLayerRef, bcgovVectorLayer, selectedBasemap);
+  useSyncBasemap(
+    mapRef,
+    topographicLayerRef,
+    bcgovVectorLayer,
+    bcgovChristmasVectorLayer,
+    selectedBasemap,
+    christmasMode
+  );
 
   // 4. Resize the map whenever its container changes size (for example, when the layout shifts).
   useMapResize(mapContainerRef, mapRef);
