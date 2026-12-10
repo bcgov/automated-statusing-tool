@@ -7,7 +7,7 @@ import geopandas as gpd
 from pyproj import CRS
 from shapely.geometry.base import BaseGeometry
 
-from shared_models.models import DissolveMode, PartPolicy
+from shared import DissolveMode, PartPolicy
 from ast_engine.utils.exceptions import (
     DataCRSError,
     SpatialDataError,

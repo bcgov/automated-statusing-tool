@@ -7,6 +7,7 @@ import pandas as pd
 from pandas.api.types import is_integer_dtype
 from shapely.geometry import Polygon, MultiPolygon
 
+from shared import PartPolicy
 from ast_engine.utils.spatial_checks import  check_polygon_frame
 from ast_engine.utils.exceptions import (
     DataCRSError,
@@ -19,7 +20,6 @@ from .exceptions import (
 from .models import AOIPart
 from .constants import SOURCE_ROW_COLUMN
 
-from shared_models.models import PartPolicy
 
 logger = logging.getLogger(__name__)
 

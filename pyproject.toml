@@ -31,7 +31,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["ast_engine*", "shared_models*"]
+include = ["ast_engine*", "shared*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
