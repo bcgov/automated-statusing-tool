@@ -113,7 +113,9 @@ def run_worker(job: AstJob, publish: bool = False):
         request = AOIRequest(aoi_id=job.aoi_id, name=job.aoi_name, target_crs= settings.system_crs,
                              dissolve_mode=options.dissolve_mode,
                              dissolve_fields=tuple(options.dissolve_fields),
-                             allow_overlaps=options.allow_overlaps)
+                             allow_overlaps=options.allow_overlaps,
+                             part_policy=options.part_policy,
+        )
         built = AOIBuilder().build_from_request(AOIBuildRequest(spec=request, raw_gdf=gdf))
         # Stop on AOI validation errors, as the old from_gdf did; log the warnings.
         for issue in built.warnings:

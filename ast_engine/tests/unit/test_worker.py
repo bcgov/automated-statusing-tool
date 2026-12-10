@@ -126,9 +126,38 @@ def test_blank_dissolve_field_names_are_dropped():
 @pytest.mark.parametrize(
     "aoi_options, expected_features, expected_parts",
     [
-        ({}, 1, 3),
-        ({"dissolve_mode": "by_fields", "dissolve_fields": ["BLOCK"]}, 2, 3),
-        ({"dissolve_mode": "preserve_features"}, 3, 3),
+        pytest.param(
+            {"part_policy": "multi_part"},
+            1, 1, id="full-union-multipart",
+        ),
+        pytest.param(
+            {"part_policy": "exploded"},
+            1, 3, id="full-union-exploded",
+        ),
+        pytest.param(
+            {
+                "dissolve_mode": "by_fields",
+                "dissolve_fields": ["BLOCK"],
+                "part_policy": "multi_part",
+            },
+            2, 2, id="by-block-multipart",
+        ),
+        pytest.param(
+            {
+                "dissolve_mode": "by_fields",
+                "dissolve_fields": ["BLOCK"],
+                "part_policy": "exploded",
+            },
+            2, 3, id="by-block-exploded",
+        ),
+        pytest.param(
+            {"dissolve_mode": "preserve_features", "part_policy": "multi_part"},
+            3, 3, id="preserve-features-multipart",
+        ),
+        pytest.param(
+            {"dissolve_mode": "preserve_features", "part_policy": "exploded"},
+            3, 3, id="preserve-features-exploded",
+        ),
     ],
 )
 def test_the_aoi_options_decide_the_aoi_parts(
@@ -139,9 +168,11 @@ def test_the_aoi_options_decide_the_aoi_parts(
 ):
     job = run_worker(_job(**aoi_options))
 
-    assert job.status == JobStatus.COMPLETED
-    assert len(analysed_aoi["aoi"].gdf) == expected_features
-    assert analysed_aoi["aoi"].part_count == expected_parts
+    assert job.status == JobStatus.COMPLETED, job.error
+
+    aoi = analysed_aoi["aoi"]
+    assert len(aoi.gdf) == expected_features
+    assert len(aoi.parts) == expected_parts
 
 
 # --- How a job ends -------------------------------------------------------------
